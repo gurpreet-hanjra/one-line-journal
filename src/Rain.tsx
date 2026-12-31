@@ -97,9 +97,8 @@ export function Rain({ active }: { active: boolean }) {
       ratio = Math.min(devicePixelRatio || 1, 2)
       canvas!.width = Math.round(width * ratio)
       canvas!.height = Math.round(height * ratio)
-      // The lake is the lowest 157 of the drawing's 460 units; see Scene.tsx.
-      const drawing = canvas!.parentElement?.querySelector('.landscape')?.clientHeight || height
-      lakeTop = height - 157 * Math.max(drawing / 460, width / 1600)
+      // The picture is anchored to the bottom and covers the scene; the lake is its lowest 7%.
+      lakeTop = height - 0.07 * Math.max(height, width * 0.5625)
       const count = Math.min(1000, Math.round((width * height) / 1050))
       drops = Array.from({ length: count }, () => newDrop(random(-0.1, 1) * height))
       veils = Array.from({ length: 4 }, (_, i) => ({

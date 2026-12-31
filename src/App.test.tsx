@@ -431,12 +431,6 @@ describe('mood scene', () => {
     expect(writingScene()).toHaveAttribute('data-mood', 'sad')
     expect(homeScene()).toHaveAttribute('data-mood', 'happy')
   })
-
-  it.each([[6, 'night'], [7, 'day'], [17, 'day'], [18, 'night']])('at %i:00 it is %s', async (hour, time) => {
-    vi.setSystemTime(new Date(2026, 10, 21, hour, 0))
-    await renderApp()
-    expect(homeScene()).toHaveAttribute('data-time', time)
-  })
 })
 
 describe('home page', () => {

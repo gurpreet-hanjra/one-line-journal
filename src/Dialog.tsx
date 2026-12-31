@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
+import type { Mood } from './journal'
 
-type Props = { label: string, className: string, onClose: () => void, children: ReactNode }
+type Props = { label: string, className: string, mood?: Mood, onClose: () => void, children: ReactNode }
 
 /** A modal that is open for as long as it is rendered. Escape closes it. */
-export function Dialog({ label, className, onClose, children }: Props) {
+export function Dialog({ label, className, mood, onClose, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
 
   useLayoutEffect(() => {
@@ -22,6 +23,7 @@ export function Dialog({ label, className, onClose, children }: Props) {
     <dialog
       ref={ref}
       className={className}
+      data-mood={mood}
       aria-label={label}
       onCancel={(e) => {
         e.preventDefault()

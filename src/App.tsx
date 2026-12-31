@@ -8,7 +8,7 @@ import type { Draft } from './dayChange'
 import { getWrittenEntries } from './dayList'
 import { DaysDialog } from './DaysDialog'
 import { CloseButton, Dialog } from './Dialog'
-import { EntryList, Ridge } from './EntryList'
+import { EntryList } from './EntryList'
 import { countCharacters, MAX_TEXT_LENGTH, MOODS, saveJournal, toLocalDay, truncateToCharacters } from './journal'
 import type { Journal, Mood } from './journal'
 import { MOOD_LABEL } from './moods'
@@ -24,10 +24,6 @@ const DEFAULT_SKY: Mood = 'happy'
 const ANNOUNCE_DELAY_MS = 600
 
 const SAVED_MESSAGE_MS = 4000
-
-function isNight(now: Date): boolean {
-  return now.getHours() < 7 || now.getHours() >= 18
-}
 
 type Status =
   | { kind: 'idle' }
@@ -49,7 +45,6 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const [announcement, setAnnouncement] = useState('')
   const [view, setView] = useState<'home' | 'days' | 'write'>('home')
-  const [night, setNight] = useState(() => isNight(new Date()))
 
   // Latest values for the tab-return listener, which is subscribed once.
   const draftRef = useRef(draft)
@@ -106,7 +101,6 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
       const current = journalRef.current
       if (!current) return
       const now = new Date()
-      setNight(isNight(now))
       const previousToday = todayRef.current
       if (toLocalDay(now) === previousToday) return
       setToday(toLocalDay(now))
@@ -212,11 +206,13 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
     </>
   )
 
+  const homeMood = journal?.[today]?.mood ?? DEFAULT_SKY
+
   return (
     <>
       <main ref={homeRef} className="home">
-        <div className="hero">
-          <Scene mood={journal?.[today]?.mood ?? DEFAULT_SKY} night={night} />
+        <div className="hero" data-mood={homeMood}>
+          <Scene mood={homeMood} />
           <header className="hero-top">
             <h1>Today</h1>
             <p>{formatDay(today)}</p>
@@ -233,28 +229,25 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
             onOpen={openDay}
           />
           {!loading && entries.length === 0 && (
-            <p className="entries-empty">Your days will grow here, one line at a time. Write the first one.</p>
+            <p className="entries-empty">Your days will be listed here. Write the first one.</p>
           )}
         </section>
 
         <div className="ground" />
 
         <div role="status" className="toast">{status.kind === 'saved' ? 'Saved.' : ''}</div>
-        <div className="dock">
-          <Ridge />
-          <nav aria-label="Journal" className="bar">
-            <button type="button" className="bar-days" disabled={loading} onClick={() => setView('days')}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 6.500h16v13H4ZM4 10.500h16M8 4v4M16 4v4M8 14.500h.01M12 14.500h.01M16 14.500h.01" />
-              </svg>
-              Days
-            </button>
-            <button type="button" className="bar-write" disabled={loading} onClick={() => openDay(today)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16.5 4.500l3 3L9 18Z" /></svg>
-              {journal?.[today] ? 'Edit today' : 'Write today'}
-            </button>
-          </nav>
-        </div>
+        <nav aria-label="Journal" className="bar">
+          <button type="button" className="bar-days" disabled={loading} onClick={() => setView('days')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6.500h16v13H4ZM4 10.500h16M8 4v4M16 4v4M8 14.500h.01M12 14.500h.01M16 14.500h.01" />
+            </svg>
+            Days
+          </button>
+          <button type="button" className="bar-write" disabled={loading} onClick={() => openDay(today)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16.5 4.500l3 3L9 18Z" /></svg>
+            {journal?.[today] ? 'Edit today' : 'Write today'}
+          </button>
+        </nav>
       </main>
 
       {view === 'days' && (
@@ -262,8 +255,8 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
       )}
 
       {view === 'write' && (
-        <Dialog label={isToday ? 'Write today' : `Write ${formatDay(draft.day)}`} className="write" onClose={() => setView('home')}>
-          <Scene mood={draft.mood || DEFAULT_SKY} night={night} />
+        <Dialog label={isToday ? 'Write today' : `Write ${formatDay(draft.day)}`} className="write" mood={draft.mood || DEFAULT_SKY} onClose={() => setView('home')}>
+          <Scene mood={draft.mood || DEFAULT_SKY} />
           <form className="journal-form" onSubmit={handleSubmit} noValidate>
           <div className="journal-meta">
               <p id={dateId} className="journal-date">{formatDay(draft.day)}</p>
