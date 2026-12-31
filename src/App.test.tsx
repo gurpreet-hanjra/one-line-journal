@@ -101,6 +101,12 @@ describe('rendering and accessibility', () => {
     expect(saveButton()).toHaveAttribute('type', 'submit')
   })
 
+  it('starts empty, with an example as the placeholder', async () => {
+    const { textbox } = await renderApp()
+    expect(textbox).toHaveValue('')
+    expect(textbox).toHaveAttribute('placeholder', expect.stringMatching(/^e\.g\. /))
+  })
+
   it('describes the text box with the remaining-character count', async () => {
     const { textbox } = await renderApp()
     expect(textbox).toHaveAccessibleDescription('300 characters left')

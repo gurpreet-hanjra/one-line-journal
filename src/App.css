@@ -4,6 +4,7 @@
   --ink: #10283d;
   --on-ink: #fff;
   --glow: rgba(255, 255, 255, 0.55);
+  --field: rgba(255, 255, 255, 0.62);
   --rain: 0;
   --near: #10262b;
 
@@ -27,6 +28,7 @@
   --ink: #fff;
   --on-ink: #1f2b3d;
   --glow: rgba(12, 18, 28, 0.6);
+  --field: rgba(10, 16, 26, 0.42);
   --rain: 1;
   --near: #0d141b;
 }
@@ -51,7 +53,9 @@
   inset: 0;
 }
 
+/* Isolated so the z-indexes inside never lift the scenery above the form. */
 .scene {
+  isolation: isolate;
   pointer-events: none;
 }
 
@@ -207,24 +211,26 @@
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 58px;
-  margin: 10px 0 0;
-  padding: 10px 0 12px;
+  min-height: 54px;
+  margin: 14px 0 0;
+  padding: 11px 16px;
   font: inherit;
-  font-size: 1.4375rem;
-  line-height: 34px;
+  font-size: 1.125rem;
+  line-height: 28px;
   color: inherit;
-  background: transparent;
-  border: 0;
-  border-bottom: 2px solid currentColor;
-  border-radius: 0;
+  text-shadow: none;
+  background: var(--field);
+  border: 1.5px solid currentColor;
+  border-radius: 6px;
   resize: none;
   field-sizing: content;
 }
 
+/* Clearly an example, not something already written. */
 .journal-form textarea::placeholder {
+  font-style: italic;
   color: inherit;
-  opacity: 0.88;
+  opacity: 0.74;
 }
 
 .journal-count {
@@ -431,8 +437,9 @@
 }
 
 .journal textarea:focus-visible {
-  outline: 0;
-  box-shadow: 0 2px 0 0 currentColor;
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+  box-shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
