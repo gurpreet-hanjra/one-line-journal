@@ -4,16 +4,6 @@ import { MOOD_LABEL } from './moods'
 
 export type DayStatus = { day: string, entry?: JournalEntry }
 
-export const DAYS_IN_ROW = 7
-
-/** The last 7 days ending with `today`, oldest first, each with its entry if there is one. */
-export function getRecentDays(journal: Journal, today: string): DayStatus[] {
-  return Array.from({ length: DAYS_IN_ROW }, (_, i) => {
-    const day = addDays(today, i + 1 - DAYS_IN_ROW)
-    return { day, entry: journal[day] }
-  })
-}
-
 /** Every written entry up to and including `today`, newest first. */
 export function getWrittenEntries(journal: Journal, today: string): JournalEntry[] {
   // Zero-padded YYYY-MM-DD strings compare and sort correctly as strings.
@@ -27,11 +17,6 @@ const partsFormatter = new Intl.DateTimeFormat('en-US', {
 const toUtc = (day: string) => {
   const [y, m, d] = day.split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, d))
-}
-
-/** '2026-11-17' -> 'Tue' */
-export function shortWeekday(day: string): string {
-  return partsFormatter.format(toUtc(day)).slice(0, 3)
 }
 
 /** 'Today' or 'Tue, Nov 17', plus the year when it is not the year of `today`. */
@@ -48,9 +33,28 @@ export function describeDay({ day, entry }: DayStatus, today: string): string {
   return `${date}, ${entry ? MOOD_LABEL[entry.mood] : 'not written'}`
 }
 
-/** Uses UTC so DST never skips or repeats a day. */
-function addDays(day: string, count: number): string {
-  const date = toUtc(day)
-  date.setUTCDate(date.getUTCDate() + count)
-  return date.toISOString().slice(0, 10)
+const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+/** '2026-11' -> 'November 2026' */
+export function formatMonth(month: string): string {
+  return monthFormatter.format(toUtc(`${month}-01`))
+}
+
+/** ('2026-12', 1) -> '2027-01' */
+export function addMonths(month: string, count: number): string {
+  const date = toUtc(`${month}-01`)
+  date.setUTCMonth(date.getUTCMonth() + count)
+  return date.toISOString().slice(0, 7)
+}
+
+/** Every day of the month, first to last. */
+export function getMonthDays(month: string): string[] {
+  const [y, m] = month.split('-').map(Number)
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return Array.from({ length }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)
+}
+
+/** Empty cells before the 1st in a grid whose weeks start on Monday. */
+export function leadingBlanks(month: string): number {
+  return (toUtc(`${month}-01`).getUTCDay() + 6) % 7
 }
