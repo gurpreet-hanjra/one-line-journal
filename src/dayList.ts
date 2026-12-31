@@ -30,6 +30,14 @@ export function listDate(day: string, today: string): string {
   return year === today.slice(0, 4) ? formatDay(day) : `${formatDay(day)}, ${year}`
 }
 
+const shortFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' })
+
+/** '2026-11-17' -> 'Tue 17', for the small missed-day buttons. */
+export function shortDate(day: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return `${shortFormatter.format(new Date(Date.UTC(y, m - 1, d)))} ${d}`
+}
+
 /** Accessible name for a day button, e.g. "Tuesday, November 17, Bright: long walk". */
 export function describePastDay(past: PastDay, today: string): string {
   const date = listDate(past.day, today)

@@ -414,28 +414,41 @@ describe('mood scene', () => {
 
 describe('earlier days', () => {
   // Today is Saturday 2026-11-21, so the last 7 days are Fri 20 back to Sat 14.
-  const list = () => screen.getByRole('list', { name: 'Earlier days' })
+  const list = () => screen.getByRole('region', { name: 'Earlier days' })
   const dayButton = (name: string | RegExp) => within(list()).getByRole('button', { name })
   const days = () => within(list()).getAllByRole('button').map((b) => b.getAttribute('data-day'))
   const TUESDAY = '2026-11-17'
 
-  it('lists the last 7 days, newest first, without today', async () => {
+  it('offers the last 7 days, newest first, without today', async () => {
     await renderApp()
     expect(days()).toEqual([
       '2026-11-20', '2026-11-19', '2026-11-18', '2026-11-17', '2026-11-16', '2026-11-15', '2026-11-14',
     ])
   })
 
-  it('adds older written days after them', async () => {
-    await renderApp(fakeStore(journalWith('long ago', 'calm', '2026-10-02', SATURDAY_NOON)))
-    expect(days()).toHaveLength(8)
-    expect(days().at(-1)).toBe('2026-10-02')
+  it('lists written days apart from missed ones, so missed days never push them down', async () => {
+    const journal = {
+      ...journalWith('recent', 'happy', TUESDAY, SATURDAY_NOON),
+      ...journalWith('long ago', 'calm', '2026-10-02', SATURDAY_NOON),
+    }
+    await renderApp(fakeStore(journal))
+    const inList = (name: string) =>
+      within(screen.getByRole('list', { name })).getAllByRole('button').map((b) => b.getAttribute('data-day'))
+    expect(inList('Written days')).toEqual([TUESDAY, '2026-10-02'])
+    expect(inList('Missed days')).toHaveLength(6)
+    expect(inList('Missed days')).not.toContain(TUESDAY)
   })
 
-  it('shows the written line, and an invitation on a missed day', async () => {
+  it('explains the empty list until something is written', async () => {
+    await renderApp()
+    expect(screen.getByText(/will show up here/)).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Written days' })).not.toBeInTheDocument()
+  })
+
+  it('shows the written line, and a short date for a missed day', async () => {
     await renderApp(fakeStore(journalWith('good', 'happy', TUESDAY, SATURDAY_NOON)))
     expect(within(dayButton(/Tuesday/)).getByText('good')).toBeVisible()
-    expect(within(dayButton(/Friday/)).getByText('Nothing written yet. Add a line')).toBeVisible()
+    expect(within(dayButton(/Friday/)).getByText(/Fri 20/)).toBeVisible()
   })
 
   it('names each button with its date, mood and line', async () => {
@@ -538,7 +551,7 @@ describe('earlier days', () => {
 
 describe('label and switch note', () => {
   const dayButton = (name: RegExp) =>
-    within(screen.getByRole('list', { name: 'Earlier days' })).getByRole('button', { name })
+    within(screen.getByRole('region', { name: 'Earlier days' })).getByRole('button', { name })
   const SWITCH_NOTE = 'Your unsaved entry for Saturday, November 21 was cleared.'
 
   describe('text box label', () => {

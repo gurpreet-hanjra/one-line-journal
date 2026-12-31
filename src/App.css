@@ -9,6 +9,7 @@
   --rain: 0;
   --near: #10262b;
 
+  position: relative;
   min-height: 100svh;
   background: var(--near);
   transition: background-color 0.9s;
@@ -36,22 +37,42 @@
 
 /* ---- Scenery ---- */
 
+/*
+ * The first screen always ends inside the list of earlier days. On phones the
+ * picture stops where the list starts; on wide screens it fills the window and
+ * the list lies over its left side, leaving the house in view.
+ */
 .today {
   position: relative;
   box-sizing: border-box;
-  min-height: max(700px, 52vw);
-  padding: 28px clamp(20px, 5vw, 56px) 260px;
-  overflow: hidden;
+  min-height: clamp(470px, calc(100svh - 270px), 530px);
+  padding: 14px clamp(20px, 5vw, 56px) 24px;
   color: var(--ink);
   text-shadow: 0 0 14px var(--glow);
   transition: color 0.5s;
 }
 
-.scene,
+.scene {
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(470px, calc(100svh - 270px), 530px);
+  overflow: hidden;
+}
+
 .scene-picture,
 .scene-picture img {
   position: absolute;
   inset: 0;
+}
+
+@media (min-width: 900px) {
+  .today {
+    min-height: clamp(350px, calc(100svh - 330px), 500px);
+  }
+
+  .scene {
+    height: max(660px, 100svh, 46vw);
+  }
 }
 
 /* Isolated so the z-indexes inside never lift the scenery above the form. */
@@ -168,8 +189,17 @@
   cursor: pointer;
 }
 
+.journal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-top: 8px;
+}
+
 .journal-date {
-  margin: 26px 0 0;
+  margin: 0;
   font-weight: 600;
 }
 
@@ -186,7 +216,7 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 54px;
-  margin: 14px 0 0;
+  margin: 12px 0;
   padding: 11px 16px;
   font: inherit;
   font-size: 1.125rem;
@@ -211,7 +241,6 @@
 
 .journal-count {
   margin: 0;
-  padding: 8px 0 12px;
   font-size: 0.9375rem;
 }
 
@@ -322,13 +351,73 @@
 
 /* ---- Earlier days ---- */
 
+.earlier {
+  position: relative;
+  box-sizing: border-box;
+  max-width: 768px;
+  margin: 0 auto;
+  padding: 10px clamp(14px, 4vw, 24px) 48px;
+  color: #fff;
+}
+
+.earlier-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  margin-bottom: 8px;
+}
+
+.earlier-top h2 {
+  flex: none;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.missed-days {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.missed-days li {
+  flex: none;
+}
+
+.missed-day {
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: inherit;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.5);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.missed-day[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid #fff;
+}
+
+.earlier-empty {
+  margin: 4px 0 0;
+}
+
 .day-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 16px clamp(14px, 4vw, 24px) 56px;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -337,40 +426,42 @@
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 78px;
-  padding: 12px 20px 13px;
+  min-height: 74px;
+  padding: 9px 28% 10px 17px;
   overflow: hidden;
   font: inherit;
-  color: #fff;
   text-align: left;
   background: transparent;
-  background-origin: border-box;
   border: 3px solid transparent;
   border-radius: 6px;
   cursor: pointer;
 }
 
-.day.is-missed {
-  border: 2px dashed rgba(255, 255, 255, 0.6);
-}
-
-.day.is-written {
-  padding-right: 28%;
+@media (min-width: 900px) {
+  /* Lines up with the left edge of the form. */
+  .earlier {
+    width: 500px;
+    margin: 0 0 40px max(56px, calc(50% - 374px));
+    padding: 8px 14px 14px;
+    background: rgba(12, 22, 28, 0.58);
+    border-radius: 6px;
+    backdrop-filter: blur(10px);
+  }
 }
 
 /* Each written day is a strip of its own sky, tinted on the side the text sits on. */
-.day.is-written::before,
-.day.is-written::after {
+.day::before,
+.day::after {
   position: absolute;
   inset: -3px;
   content: '';
 }
 
-.day.is-written::before {
+.day::before {
   background: var(--sky) 100% 50% / cover no-repeat;
 }
 
-.day.is-written::after {
+.day::after {
   background: linear-gradient(90deg, var(--tint) 50%, transparent 96%);
 }
 

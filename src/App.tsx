@@ -5,7 +5,7 @@ import {
   dayChangeMessage, draftForDay, formatDay, hasUnsavedChanges, switchDayMessage, syncDraftToToday, watchTabReturn,
 } from './dayChange'
 import type { Draft } from './dayChange'
-import { describePastDay, getPastDays, listDate } from './dayList'
+import { describePastDay, getPastDays, listDate, shortDate } from './dayList'
 import { countCharacters, MAX_TEXT_LENGTH, MOODS, saveJournal, toLocalDay, truncateToCharacters } from './journal'
 import type { Journal, Mood } from './journal'
 import { MOOD_LABEL } from './moods'
@@ -56,6 +56,7 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
   const textId = `${ids}-text`
   const labelId = `${ids}-label`
   const dateId = `${ids}-date`
+  const listId = `${ids}-list`
   const countId = `${ids}-count`
   const errorId = `${ids}-error`
 
@@ -168,11 +169,13 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
   const hasError = status.kind === 'error'
   const isToday = draft.day === today
   const pastDays = getPastDays(journal ?? {}, today)
+  const written = pastDays.filter((past) => past.kind === 'written')
+  const missed = pastDays.filter((past) => past.kind === 'missed')
 
   return (
     <main className="journal" data-mood={draft.mood || DEFAULT_SKY}>
+      <Scene mood={draft.mood || DEFAULT_SKY} />
       <section ref={sceneRef} className="today">
-        <Scene mood={draft.mood || DEFAULT_SKY} />
         <header className="journal-top">
           <h1>One-line journal</h1>
           {!isToday && (
@@ -182,7 +185,12 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
           )}
         </header>
         <form className="journal-form" onSubmit={handleSubmit} noValidate>
-          <p id={dateId} className="journal-date">{formatDay(draft.day)}</p>
+          <div className="journal-meta">
+            <p id={dateId} className="journal-date">{formatDay(draft.day)}</p>
+            <p id={countId} className={`journal-count${remaining <= 20 ? ' is-low' : ''}`}>
+              {remainingLabel(remaining)}
+            </p>
+          </div>
           <label id={labelId} htmlFor={textId} className="journal-label">
             {isToday ? 'How was today?' : 'How was your day?'}
           </label>
@@ -200,9 +208,6 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
             aria-describedby={hasError ? `${countId} ${errorId}` : countId}
             aria-invalid={hasError || undefined}
           />
-          <p id={countId} className={`journal-count${remaining <= 20 ? ' is-low' : ''}`}>
-            {remainingLabel(remaining)}
-          </p>
           <p className="visually-hidden" aria-live="polite" aria-atomic="true">
             {announcement}
           </p>
@@ -240,26 +245,53 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
         </form>
       </section>
 
-      <ul aria-label="Earlier days" className="day-list">
-        {pastDays.map((past) => (
-          <li key={past.day}>
-            <button
-              type="button"
-              data-day={past.day}
-              className={`day ${past.kind === 'written' ? `is-written is-${past.entry.mood}` : 'is-missed'}`}
-              aria-label={describePastDay(past, today)}
-              aria-pressed={past.day === draft.day}
-              disabled={loading}
-              onClick={() => handleSelectDay(past.day)}
-            >
-              <span className="day-date">{listDate(past.day, today)}</span>
-              <span className="day-text">
-                {past.kind === 'written' ? past.entry.text : 'Nothing written yet. Add a line'}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <section aria-labelledby={listId} className="earlier">
+        <div className="earlier-top">
+          <h2 id={listId}>Earlier days</h2>
+          {missed.length > 0 && (
+            <ul aria-label="Missed days" className="missed-days">
+              {missed.map((past) => (
+                <li key={past.day}>
+                  <button
+                    type="button"
+                    data-day={past.day}
+                    className="missed-day"
+                    aria-label={describePastDay(past, today)}
+                    aria-pressed={past.day === draft.day}
+                    disabled={loading}
+                    onClick={() => handleSelectDay(past.day)}
+                  >
+                    <span aria-hidden="true">+</span> {shortDate(past.day)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {written.length > 0 && (
+          <ul aria-label="Written days" className="day-list">
+            {written.map((past) => (
+              <li key={past.day}>
+                <button
+                  type="button"
+                  data-day={past.day}
+                  className={`day is-${past.entry.mood}`}
+                  aria-label={describePastDay(past, today)}
+                  aria-pressed={past.day === draft.day}
+                  disabled={loading}
+                  onClick={() => handleSelectDay(past.day)}
+                >
+                  <span className="day-date">{listDate(past.day, today)}</span>
+                  <span className="day-text">{past.entry.text}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!loading && written.length === 0 && (
+          <p className="earlier-empty">Lines from other days will show up here. Missed one? Pick it above.</p>
+        )}
+      </section>
     </main>
   )
 }
