@@ -1,28 +1,21 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import './App.css'
 import {
   dayChangeMessage, draftForDay, formatDay, hasUnsavedChanges, switchDayMessage, syncDraftToToday, watchTabReturn,
 } from './dayChange'
 import type { Draft } from './dayChange'
-import { countCharacters, MAX_TEXT_LENGTH, saveJournal, toLocalDay, truncateToCharacters } from './journal'
+import { describePastDay, getPastDays, listDate } from './dayList'
+import { countCharacters, MAX_TEXT_LENGTH, MOODS, saveJournal, toLocalDay, truncateToCharacters } from './journal'
 import type { Journal, Mood } from './journal'
+import { MOOD_LABEL } from './moods'
+import { Scene } from './Scene'
 import { createLocalStorageStore } from './storage'
 import type { JournalStore } from './storage'
-import { describeCell, getWeekStrip, shortWeekday } from './weekStrip'
-import type { DayCell } from './weekStrip'
+import { MoodIcon } from './MoodIcon'
 
-const MOOD_OPTIONS: { value: Mood, label: string, emoji: string }[] = [
-  { value: 'happy', label: 'Happy', emoji: '😊' },
-  { value: 'sad', label: 'Sad', emoji: '😔' },
-]
-const MOOD_EMOJI: Record<Mood, string> = { happy: '😊', sad: '😔' }
-
-function cellIcon(cell: DayCell): string {
-  if (cell.kind === 'written') return MOOD_EMOJI[cell.entry.mood]
-  if (cell.kind === 'missed') return '✏️'
-  return ''
-}
+// The sky shown before a mood is chosen.
+const DEFAULT_SKY: Mood = 'happy'
 
 // Screen readers hear the remaining count after typing pauses, not on every keystroke.
 const ANNOUNCE_DELAY_MS = 600
@@ -57,9 +50,12 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
     todayRef.current = today
   })
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const sceneRef = useRef<HTMLElement>(null)
 
   const ids = useId()
   const textId = `${ids}-text`
+  const labelId = `${ids}-label`
+  const dateId = `${ids}-date`
   const countId = `${ids}-count`
   const errorId = `${ids}-error`
 
@@ -88,7 +84,7 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
     }
   }, [store])
 
-  // When the user comes back to the tab on a new day, move the week strip to it.
+  // When the user comes back to the tab on a new day, move the day list to it.
   // If the form was on "today", follow it to the new today and clear the draft;
   // a past day the user chose stays put.
   useEffect(() => {
@@ -113,6 +109,14 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
     return () => clearTimeout(timer)
   }, [remaining])
 
+  // Grow the box with its text where the browser can't do it in CSS (field-sizing).
+  useLayoutEffect(() => {
+    const box = textareaRef.current
+    if (!box || globalThis.CSS?.supports?.('field-sizing', 'content')) return
+    box.style.height = 'auto'
+    box.style.height = `${box.scrollHeight}px`
+  }, [draft.text])
+
   function handleTextChange(e: ChangeEvent<HTMLTextAreaElement>) {
     const text = truncateToCharacters(e.target.value, MAX_TEXT_LENGTH)
     setDraft((d) => ({ ...d, text }))
@@ -133,7 +137,9 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
       setNotice(lost ? switchDayMessage(draft.day) : null)
       setStatus({ kind: 'idle' })
     }
-    textareaRef.current?.focus()
+    // The form is above the list, so bring the whole scene into view, not just the text box.
+    textareaRef.current?.focus({ preventScroll: true })
+    sceneRef.current?.scrollIntoView?.({ block: 'start' })
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -160,86 +166,100 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
   }
 
   const hasError = status.kind === 'error'
-  const week = getWeekStrip(journal ?? {}, today, today)
+  const isToday = draft.day === today
+  const pastDays = getPastDays(journal ?? {}, today)
 
   return (
-    <main className="journal">
-      <h1>One-line journal</h1>
-      <form className="journal-form" onSubmit={handleSubmit} noValidate>
-        <label htmlFor={textId} className="journal-label">
-          {draft.day === today ? 'How was today?' : 'How was your day?'}{' '}
-          <span className="journal-date">{formatDay(draft.day)}</span>
-        </label>
-        <p role="status" className="journal-day-notice">
-          {notice ?? ''}
-        </p>
-        <textarea
-          ref={textareaRef}
-          id={textId}
-          name="text"
-          rows={3}
-          value={draft.text}
-          onChange={handleTextChange}
-          disabled={loading}
-          required
-          aria-describedby={hasError ? `${countId} ${errorId}` : countId}
-          aria-invalid={hasError || undefined}
-        />
-        <p id={countId} className={`journal-count${remaining <= 20 ? ' is-low' : ''}`}>
-          {remainingLabel(remaining)}
-        </p>
-        <p className="visually-hidden" aria-live="polite" aria-atomic="true">
-          {announcement}
-        </p>
+    <main className="journal" data-mood={draft.mood || DEFAULT_SKY}>
+      <section ref={sceneRef} className="today">
+        <Scene mood={draft.mood || DEFAULT_SKY} />
+        <header className="journal-top">
+          <h1>One-line journal</h1>
+          {!isToday && (
+            <button type="button" className="back-to-today" onClick={() => handleSelectDay(today)}>
+              Back to today
+            </button>
+          )}
+        </header>
+        <form className="journal-form" onSubmit={handleSubmit} noValidate>
+          <p id={dateId} className="journal-date">{formatDay(draft.day)}</p>
+          <label id={labelId} htmlFor={textId} className="journal-label">
+            {isToday ? 'How was today?' : 'How was your day?'}
+          </label>
+          <textarea
+            ref={textareaRef}
+            id={textId}
+            name="text"
+            rows={1}
+            placeholder="Write one line"
+            value={draft.text}
+            onChange={handleTextChange}
+            disabled={loading}
+            required
+            aria-labelledby={`${labelId} ${dateId}`}
+            aria-describedby={hasError ? `${countId} ${errorId}` : countId}
+            aria-invalid={hasError || undefined}
+          />
+          <p id={countId} className={`journal-count${remaining <= 20 ? ' is-low' : ''}`}>
+            {remainingLabel(remaining)}
+          </p>
+          <p className="visually-hidden" aria-live="polite" aria-atomic="true">
+            {announcement}
+          </p>
 
-        <fieldset className="journal-mood" disabled={loading}>
-          <legend>Mood</legend>
-          {MOOD_OPTIONS.map((option) => (
-            <label key={option.value} className="journal-mood-option">
-              <input
-                type="radio"
-                name="mood"
-                value={option.value}
-                checked={draft.mood === option.value}
-                onChange={handleMoodChange}
-                required
-              />
-              <span aria-hidden="true">{option.emoji}</span> {option.label}
-            </label>
-          ))}
-        </fieldset>
+          <div className="journal-actions">
+            <fieldset className="journal-mood" disabled={loading}>
+              <legend className="visually-hidden">Mood</legend>
+              {MOODS.map((mood) => (
+                <label key={mood} className="mood-option">
+                  <input
+                    type="radio"
+                    name="mood"
+                    value={mood}
+                    checked={draft.mood === mood}
+                    onChange={handleMoodChange}
+                    required
+                  />
+                  <MoodIcon mood={mood} />
+                  {MOOD_LABEL[mood]}
+                </label>
+              ))}
+            </fieldset>
+            <button type="submit" className="save" disabled={loading}>Save</button>
+          </div>
 
-        <button type="submit" disabled={loading}>Save</button>
+          <p role="status" className="journal-message">
+            {notice ?? ''}
+          </p>
+          <div role="alert" id={errorId} className="journal-message is-error">
+            {status.kind === 'error' ? status.message : ''}
+          </div>
+          <div role="status" className="journal-message">
+            {status.kind === 'saved' ? 'Saved.' : ''}
+          </div>
+        </form>
+      </section>
 
-        <div role="alert" id={errorId} className="journal-error">
-          {status.kind === 'error' ? status.message : ''}
-        </div>
-        <div role="status" className="journal-saved">
-          {status.kind === 'saved' ? 'Saved.' : ''}
-        </div>
-      </form>
-
-      <hr className="journal-separator" />
-
-      <div role="group" aria-label="This week" className="week-strip">
-        {week.map((cell) => (
-          <button
-            key={cell.day}
-            type="button"
-            data-day={cell.day}
-            className={`week-day is-${cell.kind}`}
-            aria-label={describeCell(cell, today)}
-            aria-pressed={cell.day === draft.day}
-            aria-current={cell.day === today ? 'date' : undefined}
-            disabled={loading || cell.kind === 'future'}
-            onClick={() => handleSelectDay(cell.day)}
-          >
-            <span aria-hidden="true" className="week-day-name">{shortWeekday(cell.day)}</span>
-            <span aria-hidden="true" className="week-day-num">{Number(cell.day.slice(8))}</span>
-            <span aria-hidden="true" className="week-day-icon">{cellIcon(cell)}</span>
-          </button>
+      <ul aria-label="Earlier days" className="day-list">
+        {pastDays.map((past) => (
+          <li key={past.day}>
+            <button
+              type="button"
+              data-day={past.day}
+              className={`day ${past.kind === 'written' ? `is-written is-${past.entry.mood}` : 'is-missed'}`}
+              aria-label={describePastDay(past, today)}
+              aria-pressed={past.day === draft.day}
+              disabled={loading}
+              onClick={() => handleSelectDay(past.day)}
+            >
+              <span className="day-date">{listDate(past.day, today)}</span>
+              <span className="day-text">
+                {past.kind === 'written' ? past.entry.text : 'Nothing written yet. Add a line'}
+              </span>
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
     </main>
   )
 }
