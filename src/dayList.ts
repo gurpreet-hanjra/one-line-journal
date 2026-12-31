@@ -2,52 +2,55 @@ import { formatDay } from './dayChange'
 import type { Journal, JournalEntry } from './journal'
 import { MOOD_LABEL } from './moods'
 
-export type PastDay =
-  | { day: string, kind: 'written', entry: JournalEntry }
-  | { day: string, kind: 'missed' }
+export type DayStatus = { day: string, entry?: JournalEntry }
 
-/** How many days before today are always listed, even when nothing was written. */
-export const RECENT_DAYS = 7
+export const DAYS_IN_ROW = 7
 
-/**
- * Days before `today`, newest first. The last RECENT_DAYS days always appear, so
- * a missed one can be filled in; older days appear only if they have an entry.
- */
-export function getPastDays(journal: Journal, today: string): PastDay[] {
-  const recent = Array.from({ length: RECENT_DAYS }, (_, i) => addDays(today, -(i + 1)))
-  const oldestRecent = recent[recent.length - 1]
-  // Zero-padded YYYY-MM-DD strings compare and sort correctly as strings.
-  const older = Object.keys(journal).filter((day) => day < oldestRecent).sort().reverse()
-  return [...recent, ...older].map((day): PastDay => {
-    const entry = journal[day]
-    return entry ? { day, kind: 'written', entry } : { day, kind: 'missed' }
+/** The last 7 days ending with `today`, oldest first, each with its entry if there is one. */
+export function getRecentDays(journal: Journal, today: string): DayStatus[] {
+  return Array.from({ length: DAYS_IN_ROW }, (_, i) => {
+    const day = addDays(today, i + 1 - DAYS_IN_ROW)
+    return { day, entry: journal[day] }
   })
 }
 
-/** 'Tuesday, November 17', plus the year when it is not the year of `today`. */
-export function listDate(day: string, today: string): string {
-  const year = day.slice(0, 4)
-  return year === today.slice(0, 4) ? formatDay(day) : `${formatDay(day)}, ${year}`
+/** Every written entry up to and including `today`, newest first. */
+export function getWrittenEntries(journal: Journal, today: string): JournalEntry[] {
+  // Zero-padded YYYY-MM-DD strings compare and sort correctly as strings.
+  return Object.keys(journal).filter((day) => day <= today).sort().reverse().map((day) => journal[day])
 }
 
-const shortFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' })
+const partsFormatter = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC',
+})
 
-/** '2026-11-17' -> 'Tue 17', for the small missed-day buttons. */
-export function shortDate(day: string): string {
+const toUtc = (day: string) => {
   const [y, m, d] = day.split('-').map(Number)
-  return `${shortFormatter.format(new Date(Date.UTC(y, m - 1, d)))} ${d}`
+  return new Date(Date.UTC(y, m - 1, d))
 }
 
-/** Accessible name for a day button, e.g. "Tuesday, November 17, Bright: long walk". */
-export function describePastDay(past: PastDay, today: string): string {
-  const date = listDate(past.day, today)
-  return past.kind === 'written'
-    ? `${date}, ${MOOD_LABEL[past.entry.mood]}: ${past.entry.text}`
-    : `${date}, nothing written, add a line`
+/** '2026-11-17' -> 'Tue' */
+export function shortWeekday(day: string): string {
+  return partsFormatter.format(toUtc(day)).slice(0, 3)
+}
+
+/** 'Today' or 'Tue, Nov 17', plus the year when it is not the year of `today`. */
+export function listDate(day: string, today: string): string {
+  if (day === today) return 'Today'
+  const year = day.slice(0, 4)
+  const date = partsFormatter.format(toUtc(day))
+  return year === today.slice(0, 4) ? date : `${date}, ${year}`
+}
+
+/** Accessible name for a day, e.g. "Tuesday, November 17, Bright" or "Today, Saturday, November 21, not written". */
+export function describeDay({ day, entry }: DayStatus, today: string): string {
+  const date = day === today ? `Today, ${formatDay(day)}` : formatDay(day)
+  return `${date}, ${entry ? MOOD_LABEL[entry.mood] : 'not written'}`
 }
 
 /** Uses UTC so DST never skips or repeats a day. */
 function addDays(day: string, count: number): string {
-  const [y, m, d] = day.split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, d + count)).toISOString().slice(0, 10)
+  const date = toUtc(day)
+  date.setUTCDate(date.getUTCDate() + count)
+  return date.toISOString().slice(0, 10)
 }

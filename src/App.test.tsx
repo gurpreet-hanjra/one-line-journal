@@ -61,7 +61,8 @@ async function renderApp(store: JournalStore = fakeStore()) {
 
 const happy = () => screen.getByRole('radio', { name: 'Bright' })
 const sad = () => screen.getByRole('radio', { name: 'Heavy' })
-const backToToday = () => screen.queryByRole('button', { name: 'Back to today' })
+const recentDays = () => screen.getByRole('group', { name: 'Last 7 days' })
+const todayButton = () => within(recentDays()).getByRole('button', { name: /^Today/ })
 const saveButton = () => screen.getByRole('button', { name: 'Save' })
 
 async function leaveAndReturnAt(now: Date) {
@@ -407,54 +408,58 @@ describe('mood scene', () => {
 
   it("shows a chosen past day's mood", async () => {
     const { user } = await renderApp(fakeStore(journalWith('rough', 'sad', FRIDAY, SATURDAY_NOON)))
-    await user.click(screen.getByRole('button', { name: /Friday, November 20/ }))
+    await user.click(within(recentDays()).getByRole('button', { name: /Friday, November 20/ }))
     expect(sceneMood()).toBe('sad')
   })
 })
 
-describe('earlier days', () => {
-  // Today is Saturday 2026-11-21, so the last 7 days are Fri 20 back to Sat 14.
-  const list = () => screen.getByRole('region', { name: 'Earlier days' })
-  const dayButton = (name: string | RegExp) => within(list()).getByRole('button', { name })
-  const days = () => within(list()).getAllByRole('button').map((b) => b.getAttribute('data-day'))
+describe('recent days and entries', () => {
+  // Today is Saturday 2026-11-21, so the row runs from Sunday 15 to Saturday 21.
+  const dayButton = (name: string | RegExp) => within(recentDays()).getByRole('button', { name })
+  const entries = () => screen.getByRole('region', { name: 'Your entries' })
+  const entryDays = () => within(entries()).queryAllByRole('button').map((b) => b.getAttribute('data-day'))
   const TUESDAY = '2026-11-17'
 
-  it('offers the last 7 days, newest first, without today', async () => {
-    await renderApp()
-    expect(days()).toEqual([
-      '2026-11-20', '2026-11-19', '2026-11-18', '2026-11-17', '2026-11-16', '2026-11-15', '2026-11-14',
+  it('shows the last 7 days ending today, before the form', async () => {
+    const { textbox } = await renderApp()
+    expect(within(recentDays()).getAllByRole('button').map((b) => b.getAttribute('data-day'))).toEqual([
+      '2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21',
     ])
+    expect(recentDays().compareDocumentPosition(textbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(todayButton()).toHaveAttribute('aria-current', 'date')
+    expect(todayButton()).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('lists written days apart from missed ones, so missed days never push them down', async () => {
+  it('says which days are written and which are not', async () => {
+    await renderApp(fakeStore(journalWith('good', 'happy', TUESDAY, SATURDAY_NOON)))
+    expect(dayButton('Tuesday, November 17, Bright')).toBeInTheDocument()
+    expect(dayButton('Monday, November 16, not written')).toBeInTheDocument()
+  })
+
+  it('lists only written entries, newest first, including older ones', async () => {
     const journal = {
       ...journalWith('recent', 'happy', TUESDAY, SATURDAY_NOON),
       ...journalWith('long ago', 'calm', '2026-10-02', SATURDAY_NOON),
     }
     await renderApp(fakeStore(journal))
-    const inList = (name: string) =>
-      within(screen.getByRole('list', { name })).getAllByRole('button').map((b) => b.getAttribute('data-day'))
-    expect(inList('Written days')).toEqual([TUESDAY, '2026-10-02'])
-    expect(inList('Missed days')).toHaveLength(6)
-    expect(inList('Missed days')).not.toContain(TUESDAY)
+    expect(entryDays()).toEqual([TUESDAY, '2026-10-02'])
+    expect(within(entries()).getByRole('button', { name: 'Friday, October 2, Calm: long ago' })).toBeVisible()
   })
 
-  it('explains the empty list until something is written', async () => {
+  it('explains the empty list until something is saved', async () => {
     await renderApp()
-    expect(screen.getByText(/will show up here/)).toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: 'Written days' })).not.toBeInTheDocument()
+    expect(screen.getByText(/will be listed here/)).toBeInTheDocument()
+    expect(entryDays()).toEqual([])
   })
 
-  it('shows the written line, and a short date for a missed day', async () => {
-    await renderApp(fakeStore(journalWith('good', 'happy', TUESDAY, SATURDAY_NOON)))
-    expect(within(dayButton(/Tuesday/)).getByText('good')).toBeVisible()
-    expect(within(dayButton(/Friday/)).getByText(/Fri 20/)).toBeVisible()
-  })
-
-  it('names each button with its date, mood and line', async () => {
-    await renderApp(fakeStore(journalWith('good', 'happy', TUESDAY, SATURDAY_NOON)))
-    expect(dayButton('Tuesday, November 17, Bright: good')).toBeInTheDocument()
-    expect(dayButton('Monday, November 16, nothing written, add a line')).toBeInTheDocument()
+  it("adds today's entry to the list and the row when it is saved", async () => {
+    const { user, textbox } = await renderApp()
+    await user.type(textbox, 'today done')
+    await user.click(sad())
+    await user.click(saveButton())
+    await screen.findByText('Saved.')
+    expect(entryDays()).toEqual([SATURDAY])
+    expect(todayButton()).toHaveAccessibleName('Today, Saturday, November 21, Heavy')
   })
 
   it('disables the days until the journal has loaded', async () => {
@@ -462,12 +467,12 @@ describe('earlier days', () => {
     const store = fakeStore()
     store.load = () => new Promise((r) => (resolve = r))
     render(<App store={store} />)
-    within(list()).getAllByRole('button').forEach((b) => expect(b).toBeDisabled())
+    within(recentDays()).getAllByRole('button').forEach((b) => expect(b).toBeDisabled())
     await act(async () => resolve({}))
     expect(dayButton(/Monday/)).toBeEnabled()
   })
 
-  it('choosing a missed day loads it blank, marks it pressed and focuses the text box', async () => {
+  it('choosing a day that is not written loads it blank and focuses the text box', async () => {
     const { user, textbox } = await renderApp()
     await user.type(textbox, 'today draft')
     await user.click(dayButton(/Tuesday/))
@@ -476,12 +481,12 @@ describe('earlier days', () => {
     expect(textbox).toHaveFocus()
     expect(happy()).not.toBeChecked()
     expect(dayButton(/Tuesday/)).toHaveAttribute('aria-pressed', 'true')
-    expect(dayButton(/Friday/)).toHaveAttribute('aria-pressed', 'false')
+    expect(todayButton()).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('choosing a written day prefills it for editing', async () => {
+  it.each(['row', 'list'])('choosing a written day in the %s prefills it for editing', async (place) => {
     const { user, textbox } = await renderApp(fakeStore(journalWith('tuesday words', 'sad', TUESDAY, SATURDAY_NOON)))
-    await user.click(dayButton(/Tuesday/))
+    await user.click(place === 'row' ? dayButton(/Tuesday/) : within(entries()).getByRole('button'))
     expect(textbox).toHaveValue('tuesday words')
     expect(sad()).toBeChecked()
   })
@@ -493,18 +498,15 @@ describe('earlier days', () => {
     expect(textbox).toHaveAccessibleName(/Tuesday, November 17/)
   })
 
-  it('offers "Back to today" only on a past day', async () => {
+  it('choosing Today goes back to it', async () => {
     const { user, textbox } = await renderApp(fakeStore(journalWith('today words', 'happy', SATURDAY, SATURDAY_NOON)))
-    expect(backToToday()).not.toBeInTheDocument()
     await user.click(dayButton(/Tuesday/))
-    await user.click(backToToday()!)
+    await user.click(todayButton())
     expect(textbox).toHaveAccessibleName(/Saturday, November 21/)
     expect(textbox).toHaveValue('today words')
-    expect(textbox).toHaveFocus()
-    expect(backToToday()).not.toBeInTheDocument()
   })
 
-  it('saves a missed day under that day, updates the list and stays on it', async () => {
+  it('saves a missed day under that day, updates the row and list, and stays on it', async () => {
     const store = fakeStore()
     const { user, textbox } = await renderApp(store)
     await user.click(dayButton(/Tuesday/))
@@ -513,7 +515,8 @@ describe('earlier days', () => {
     await user.click(saveButton())
     await screen.findByText('Saved.')
     expect(Object.keys(store.saved!)).toEqual([TUESDAY])
-    expect(dayButton('Tuesday, November 17, Bright: catching up')).toHaveAttribute('aria-pressed', 'true')
+    expect(dayButton('Tuesday, November 17, Bright')).toHaveAttribute('aria-pressed', 'true')
+    expect(entryDays()).toEqual([TUESDAY])
     expect(textbox).toHaveAccessibleName(/Tuesday, November 17/)
   })
 
@@ -539,19 +542,12 @@ describe('earlier days', () => {
     expect(textbox).toHaveAccessibleName(/Tuesday, November 17/)
     expect(textbox).toHaveValue('tuesday draft')
     expect(screen.queryByText(/It's now/)).not.toBeInTheDocument()
-    expect(days()[0]).toBe(SATURDAY)
-  })
-
-  it('on a new day, the previous today joins the list', async () => {
-    await renderApp()
-    await leaveAndReturnAt(new Date(2026, 10, 22, 9, 0))
-    expect(dayButton('Saturday, November 21, nothing written, add a line')).toBeEnabled()
+    expect(todayButton()).toHaveAttribute('data-day', SUNDAY)
   })
 })
 
 describe('label and switch note', () => {
-  const dayButton = (name: RegExp) =>
-    within(screen.getByRole('region', { name: 'Earlier days' })).getByRole('button', { name })
+  const dayButton = (name: RegExp) => within(recentDays()).getByRole('button', { name })
   const SWITCH_NOTE = 'Your unsaved entry for Saturday, November 21 was cleared.'
 
   describe('text box label', () => {
@@ -569,7 +565,7 @@ describe('label and switch note', () => {
     it('goes back to "How was today?" when today is chosen again', async () => {
       const { user, textbox } = await renderApp()
       await user.click(dayButton(/Tuesday/))
-      await user.click(backToToday()!)
+      await user.click(todayButton())
       expect(textbox).toHaveAccessibleName(/^How was today\?/)
     })
   })

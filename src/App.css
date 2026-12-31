@@ -38,15 +38,15 @@
 /* ---- Scenery ---- */
 
 /*
- * The first screen always ends inside the list of earlier days. On phones the
- * picture stops where the list starts; on wide screens it fills the window and
- * the list lies over its left side, leaving the house in view.
+ * Everything sits in one column. On phones the picture ends where the entries
+ * start. On wide screens it fills the window, enlarged from its left edge so the
+ * house stands to the right of the column.
  */
 .today {
   position: relative;
   box-sizing: border-box;
-  min-height: clamp(470px, calc(100svh - 270px), 530px);
-  padding: 14px clamp(20px, 5vw, 56px) 24px;
+  min-height: 510px;
+  padding: 8px clamp(16px, 5vw, 56px) 16px;
   color: var(--ink);
   text-shadow: 0 0 14px var(--glow);
   transition: color 0.5s;
@@ -55,7 +55,7 @@
 .scene {
   position: absolute;
   inset: 0 0 auto;
-  height: clamp(470px, calc(100svh - 270px), 530px);
+  height: 510px;
   overflow: hidden;
 }
 
@@ -67,11 +67,11 @@
 
 @media (min-width: 900px) {
   .today {
-    min-height: clamp(350px, calc(100svh - 330px), 500px);
+    min-height: 0;
   }
 
   .scene {
-    height: max(660px, 100svh, 46vw);
+    height: max(700px, 100svh, 52vw);
   }
 }
 
@@ -107,6 +107,21 @@
   object-position: 62% 100%;
   transform-origin: 62% 90%;
   animation: breathe 40s ease-in-out infinite alternate;
+}
+
+@media (min-width: 900px) {
+  .scene-picture img {
+    right: auto;
+    width: 136%;
+    object-position: 0 100%;
+    transform-origin: 50% 90%;
+  }
+}
+
+@media (min-width: 1200px) {
+  .scene-picture img {
+    width: 128%;
+  }
 }
 
 /* A slow band of mist over the forest. */
@@ -156,6 +171,7 @@
 /* ---- Today's form ---- */
 
 .journal-top,
+.recent-days,
 .journal-form {
   position: relative;
   max-width: 720px;
@@ -175,18 +191,64 @@
   font-weight: 700;
 }
 
-.back-to-today {
-  min-height: 44px;
-  padding: 0 16px;
+/* Which of the last 7 days are filled in, in the colours of the entries below. */
+.recent-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.recent-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 68px;
+  padding: 4px 0;
   font: inherit;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  color: #17324a;
+  font-size: 0.8125rem;
+  line-height: 17px;
+  color: var(--entry-ink);
   text-shadow: none;
-  background: rgba(255, 255, 255, 0.86);
-  border: 0;
+  background: var(--tint);
+  border: 2px solid transparent;
   border-radius: 6px;
   cursor: pointer;
+}
+
+.recent-number {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.recent-day .mood-icon {
+  width: 30px;
+  height: 20px;
+}
+
+/* Keeps the dark tile visible against the stormy sky. */
+.recent-day.is-sad {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+.recent-day.is-sad .mood-icon {
+  filter: brightness(1.7);
+}
+
+.recent-day.is-empty {
+  color: var(--ink);
+  background: var(--field);
+  border: 1px dashed color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.recent-add {
+  font-size: 1.125rem;
+}
+
+.recent-day[aria-pressed='true'] {
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 2px #fff;
 }
 
 .journal-meta {
@@ -195,7 +257,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0 12px;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 .journal-date {
@@ -205,7 +267,7 @@
 
 .journal-label {
   display: block;
-  font-size: 2.25rem;
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
   font-weight: 700;
   line-height: 1.22;
   letter-spacing: -0.02em;
@@ -216,7 +278,7 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 54px;
-  margin: 12px 0;
+  margin: 8px 0 10px;
   padding: 11px 16px;
   font: inherit;
   font-size: 1.125rem;
@@ -349,152 +411,99 @@
   background: #fff;
 }
 
-/* ---- Earlier days ---- */
+/* ---- Entries ---- */
 
-.earlier {
+/* Shared by the entries and the row of recent days. */
+.is-happy { --sky: url('./assets/scenes/happy-strip.webp'); --tint: #dcecfa; --entry-ink: #10283d; }
+.is-calm { --sky: url('./assets/scenes/calm-strip.webp'); --tint: #f4dfe3; --entry-ink: #2b1f42; }
+.is-meh { --sky: url('./assets/scenes/meh-strip.webp'); --tint: #dfe4e5; --entry-ink: #1d2a31; }
+.is-sad { --sky: url('./assets/scenes/sad-strip.webp'); --tint: #3b485c; --entry-ink: #fff; }
+
+/* Same side padding as the form above, so both columns share their edges. */
+.entries {
   position: relative;
   box-sizing: border-box;
-  max-width: 768px;
+  padding: 0 clamp(16px, 5vw, 56px) 48px;
+}
+
+.entry-list,
+.entries-empty {
+  box-sizing: border-box;
+  max-width: 720px;
   margin: 0 auto;
-  padding: 10px clamp(14px, 4vw, 24px) 48px;
-  color: #fff;
 }
 
-.earlier-top {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 44px;
-  margin-bottom: 8px;
-}
-
-.earlier-top h2 {
-  flex: none;
-  margin: 0;
-  font-size: 1.0625rem;
-  font-weight: 700;
-}
-
-.missed-days {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  overflow-x: auto;
-  list-style: none;
-  scrollbar-width: none;
-}
-
-.missed-days li {
-  flex: none;
-}
-
-.missed-day {
-  min-height: 44px;
-  padding: 0 12px;
-  font: inherit;
-  font-size: 0.875rem;
-  color: inherit;
-  white-space: nowrap;
-  background: transparent;
-  border: 1px dashed rgba(255, 255, 255, 0.5);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.missed-day[aria-pressed='true'] {
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid #fff;
-}
-
-.earlier-empty {
-  margin: 4px 0 0;
-}
-
-.day-list {
+.entry-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 0;
+  gap: 6px;
   padding: 0;
   list-style: none;
 }
 
-.day {
+.entries-empty {
+  padding: 14px 16px;
+  color: #fff;
+  background: rgba(12, 22, 28, 0.58);
+  border-radius: 6px;
+}
+
+/* A strip of that day's landscape, tinted where the text sits. */
+.entry {
   position: relative;
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 74px;
-  padding: 9px 28% 10px 17px;
+  padding: 8px 15% 9px 14px;
   overflow: hidden;
   font: inherit;
+  color: var(--entry-ink);
   text-align: left;
-  background: transparent;
-  border: 3px solid transparent;
+  background: linear-gradient(90deg, var(--tint) 66%, transparent 100%), var(--sky) 100% 50% / cover no-repeat, var(--tint);
+  background-origin: border-box;
+  border: 2px solid transparent;
   border-radius: 6px;
   cursor: pointer;
 }
 
-@media (min-width: 900px) {
-  /* Lines up with the left edge of the form. */
-  .earlier {
-    width: 500px;
-    margin: 0 0 40px max(56px, calc(50% - 374px));
-    padding: 8px 14px 14px;
-    background: rgba(12, 22, 28, 0.58);
-    border-radius: 6px;
-    backdrop-filter: blur(10px);
-  }
+.entry[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px #fff;
 }
 
-/* Each written day is a strip of its own sky, tinted on the side the text sits on. */
-.day::before,
-.day::after {
-  position: absolute;
-  inset: -3px;
-  content: '';
-}
-
-.day::before {
-  background: var(--sky) 100% 50% / cover no-repeat;
-}
-
-.day::after {
-  background: linear-gradient(90deg, var(--tint) 50%, transparent 96%);
-}
-
-.day.is-happy { --sky: url('./assets/scenes/happy-strip.webp'); --tint: #dcecfa; color: #10283d; }
-.day.is-calm { --sky: url('./assets/scenes/calm-strip.webp'); --tint: #f4dfe3; color: #2b1f42; }
-.day.is-meh { --sky: url('./assets/scenes/meh-strip.webp'); --tint: #dfe4e5; color: #1d2a31; }
-.day.is-sad { --sky: url('./assets/scenes/sad-strip.webp'); --tint: #3b485c; color: #fff; }
-
-.day[aria-pressed='true'] {
-  border: 3px solid #fff;
-}
-
-.day:disabled {
+.entry:disabled,
+.recent-day:disabled {
   cursor: not-allowed;
 }
 
-.day-date,
-.day-text {
-  position: relative;
-  z-index: 1;
+.entry-date {
   display: block;
-}
-
-.day-date {
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 18px;
 }
 
-.day-text {
-  font-size: 1.125rem;
-  line-height: 27px;
+.entry-text {
+  display: block;
+  line-height: 23px;
   overflow-wrap: anywhere;
+}
+
+@media (min-width: 700px) {
+  .entry {
+    display: grid;
+    grid-template-columns: 108px 1fr;
+    align-items: baseline;
+    padding-block: 11px;
+  }
+
+  .entry-date {
+    font-size: 0.9375rem;
+  }
+
+  .entry-text {
+    font-size: 1.0625rem;
+  }
 }
 
 /* ---- Focus, motion, helpers ---- */
