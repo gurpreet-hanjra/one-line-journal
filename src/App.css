@@ -2,9 +2,10 @@
 
 .journal {
   --ink: #10283d;
-  --on-ink: #fff;
+  --accent: #a63c2b; /* the red of the house */
+  --field-edge: rgba(16, 40, 61, 0.2);
   --glow: rgba(255, 255, 255, 0.55);
-  --field: rgba(255, 255, 255, 0.62);
+  --field: rgba(255, 255, 255, 0.6);
   --rain: 0;
   --near: #10262b;
 
@@ -26,7 +27,7 @@
 
 .journal[data-mood='sad'] {
   --ink: #fff;
-  --on-ink: #1f2b3d;
+  --field-edge: rgba(255, 255, 255, 0.3);
   --glow: rgba(12, 18, 28, 0.6);
   --field: rgba(10, 16, 26, 0.42);
   --rain: 1;
@@ -193,17 +194,19 @@
   color: inherit;
   text-shadow: none;
   background: var(--field);
-  border: 1.5px solid currentColor;
+  border: 1px solid var(--field-edge);
   border-radius: 6px;
+  box-shadow: 0 2px 14px rgba(16, 32, 48, 0.1);
+  backdrop-filter: blur(10px);
   resize: none;
   field-sizing: content;
 }
 
 /* Clearly an example, not something already written. */
 .journal-form textarea::placeholder {
-  font-style: italic;
+  font-size: 1rem;
   color: inherit;
-  opacity: 0.74;
+  opacity: 0.56;
 }
 
 .journal-count {
@@ -268,7 +271,7 @@
 
 .mood-option:has(input:checked) {
   background: #fff;
-  border-color: #17324a;
+  border-color: var(--accent);
 }
 
 .mood-icon {
@@ -284,12 +287,16 @@
   font: inherit;
   font-size: 1.0625rem;
   font-weight: 700;
-  color: var(--on-ink);
+  color: #fff;
   text-shadow: none;
-  background: var(--ink);
+  background: var(--accent);
   border: 0;
   border-radius: 6px;
   cursor: pointer;
+}
+
+.save:hover:enabled {
+  background: #8f3022;
 }
 
 .save:disabled,
@@ -412,7 +419,7 @@
 .journal textarea:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 1px;
-  box-shadow: none;
+  box-shadow: 0 2px 14px rgba(16, 32, 48, 0.1);
 }
 
 @media (prefers-reduced-motion: reduce) {
