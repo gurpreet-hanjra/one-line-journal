@@ -9,6 +9,7 @@ import sad from './assets/scenes/sad.webp'
 import sadSmall from './assets/scenes/sad-small.webp'
 import { MOODS } from './journal'
 import type { Mood } from './journal'
+import { Rain } from './Rain'
 
 const SCENES: Record<Mood, { large: string, small: string }> = {
   happy: { large: happy, small: happySmall },
@@ -34,20 +35,7 @@ export function Scene({ mood }: { mood: Mood }) {
         </picture>
       ))}
       <div className="scene-mist" />
-      <div className="scene-rain">
-        <svg width="100%" height="1200">
-          <defs>
-            <pattern id="rain-near" width="118" height="160" patternUnits="userSpaceOnUse">
-              <path d="M20 8l-5 34M82 62l-5 34M48 112l-5 34" />
-            </pattern>
-            <pattern id="rain-far" width="62" height="80" patternUnits="userSpaceOnUse">
-              <path d="M12 6l-2 14M44 34l-2 14M26 60l-2 14" />
-            </pattern>
-          </defs>
-          <rect className="rain-far" width="100%" height="1200" fill="url(#rain-far)" />
-          <rect className="rain-near" width="100%" height="1200" fill="url(#rain-near)" />
-        </svg>
-      </div>
+      <Rain active={mood === 'sad'} />
       <div className="scene-shore" />
     </div>
   )
