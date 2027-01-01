@@ -10,6 +10,7 @@ import sadSmall from './assets/scenes/sad-small.webp'
 import { MOODS } from './journal'
 import type { Mood } from './journal'
 import { Rain } from './Rain'
+import { SceneMotion } from './SceneMotion'
 
 const SCENES: Record<Mood, { large: string, small: string }> = {
   happy: { large: happy, small: happySmall },
@@ -20,22 +21,28 @@ const SCENES: Record<Mood, { large: string, small: string }> = {
 
 /**
  * The landscape above the days and behind the form: one rendered picture per mood, cross-faded.
+ * Water, smoke and birds move a little on all but Heavy days, which have rain, and rest while paused.
  * Purely decorative; the mood is always also available as text.
  */
-export function Scene({ mood }: { mood: Mood }) {
+export function Scene({ mood, paused = false }: { mood: Mood, paused?: boolean }) {
   // Show the current mood first, then fetch the other three so switching is instant.
   const [preload, setPreload] = useState(false)
 
   return (
     <div className="scene" data-mood={mood} aria-hidden="true">
-      {MOODS.filter((m) => m === mood || preload).map((m) => (
-        <picture key={m} className={`scene-picture${m === mood ? ' is-on' : ''}`}>
-          <source media="(max-width: 700px)" srcSet={SCENES[m].small} />
-          <img src={SCENES[m].large} alt="" decoding="async" onLoad={() => setPreload(true)} />
-        </picture>
-      ))}
+      <div className="scene-camera">
+        {MOODS.filter((m) => m === mood || preload).map((m) => (
+          <div key={m} className={`scene-picture${m === mood ? ' is-on' : ''}`}>
+            <picture>
+              <source media="(max-width: 700px)" srcSet={SCENES[m].small} />
+              <img src={SCENES[m].large} alt="" decoding="async" onLoad={() => setPreload(true)} />
+            </picture>
+            {m === mood && m !== 'sad' && !paused && <SceneMotion mood={m} />}
+          </div>
+        ))}
+      </div>
       <div className="scene-mist" />
-      <Rain active={mood === 'sad'} />
+      <Rain active={mood === 'sad' && !paused} />
     </div>
   )
 }

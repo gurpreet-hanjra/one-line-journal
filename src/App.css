@@ -58,8 +58,10 @@ html:has(dialog[open]) {
   overflow: hidden;
 }
 
+.scene-camera,
 .scene-picture,
-.scene-picture img {
+.scene-picture img,
+.scene-motion {
   position: absolute;
   inset: 0;
 }
@@ -92,9 +94,57 @@ html:has(dialog[open]) {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 62% 100%;
+  object-position: 62% 100%; /* also in SceneMotion.tsx */
+}
+
+.scene-camera {
   transform-origin: 62% 90%;
   animation: breathe 40s ease-in-out infinite alternate;
+}
+
+.scene-water,
+.scene-smoke {
+  position: absolute;
+}
+
+/* Shown only once it can draw, so the still lake is what you see otherwise. */
+.scene-water {
+  inset: auto 0 0;
+  width: 100%;
+  visibility: hidden;
+}
+
+.has-water .scene-water {
+  visibility: visible;
+}
+
+/* A few distant birds cross about once a minute. */
+.scene-birds {
+  position: absolute;
+  bottom: var(--bird-height, 50%);
+  left: 0;
+  width: 74px;
+  overflow: visible;
+  fill: #26303f;
+  opacity: 0.72;
+  animation: cross 64s linear 3s infinite backwards;
+}
+
+.scene-birds path {
+  transform-origin: 8px 6px;
+  animation: flap 3s ease-in-out infinite;
+}
+
+@keyframes cross {
+  from { transform: translate(-90px, 0); }
+  50% { transform: translate(calc(100vw + 20px), -38px) scale(0.8); }
+  to { transform: translate(calc(100vw + 20px), -38px) scale(0.8); }
+}
+
+/* Three beats, then a glide. */
+@keyframes flap {
+  0%, 20%, 40%, 62%, 100% { transform: scaleY(1); }
+  10%, 30%, 50% { transform: scaleY(-0.55); }
 }
 
 /* A slow band of mist over the forest. */
@@ -715,6 +765,10 @@ button:focus-visible,
   *::before {
     animation: none !important;
     transition: none !important;
+  }
+
+  .scene-birds {
+    display: none;
   }
 }
 

@@ -425,6 +425,20 @@ describe('mood scene', () => {
     },
   )
 
+  it.each([['happy', true], ['calm', true], ['meh', true], ['sad', false]] as const)(
+    'moves the water on a %s day: %s',
+    async (mood, moves) => {
+      await renderApp(fakeStore(journalWith('a day', mood, SATURDAY, SATURDAY_NOON)))
+      expect(homeScene().querySelector('.scene-motion') !== null).toBe(moves)
+    },
+  )
+
+  it('rests the home scene while another page is open', async () => {
+    await renderWriting()
+    expect(homeScene().querySelector('.scene-motion')).toBeNull()
+    expect(writingScene().querySelector('.scene-motion')).not.toBeNull()
+  })
+
   it("shows a chosen past day's mood", async () => {
     const { user } = await renderApp(fakeStore(journalWith('rough', 'sad', FRIDAY, SATURDAY_NOON)))
     await pick(user, /Friday, November 20/)

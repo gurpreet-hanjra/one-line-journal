@@ -212,7 +212,7 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
     <>
       <main ref={homeRef} className="home">
         <div className="hero" data-mood={homeMood}>
-          <Scene mood={homeMood} />
+          <Scene mood={homeMood} paused={view !== 'home'} />
           <header className="hero-top">
             <h1>Today</h1>
             <p>{formatDay(today)}</p>
