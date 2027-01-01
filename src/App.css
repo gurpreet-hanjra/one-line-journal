@@ -208,6 +208,25 @@ html:has(dialog[open]) {
   cursor: pointer;
 }
 
+/* With room to spare, the days keep to the same column as the date and the buttons. */
+@media (min-width: 800px) {
+  .entry-list {
+    display: grid;
+    gap: 8px;
+    padding: 20px var(--edge) 0;
+  }
+
+  .entry button {
+    padding: 13px 210px 15px 22px;
+    background:
+      linear-gradient(90deg, var(--tint) calc(100% - 300px), transparent),
+      var(--sky) 100% 50% / 300px 100% no-repeat,
+      var(--tint);
+    border: 0;
+    border-radius: 20px;
+  }
+}
+
 .entry-date {
   display: block;
   font-size: 0.875rem;
