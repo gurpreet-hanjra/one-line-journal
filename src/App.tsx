@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import './App.css'
 import {
@@ -7,7 +7,7 @@ import {
 import type { Draft } from './dayChange'
 import { getWrittenEntries } from './dayList'
 import { DaysDialog } from './DaysDialog'
-import { CloseButton, Dialog } from './Dialog'
+import { CloseButton, Dialog, EXIT_MS } from './Dialog'
 import { EntryList } from './EntryList'
 import { countCharacters, MAX_TEXT_LENGTH, MOODS, saveJournal, toLocalDay, truncateToCharacters } from './journal'
 import type { Journal, Mood } from './journal'
@@ -16,6 +16,8 @@ import { Scene } from './Scene'
 import { createLocalStorageStore } from './storage'
 import type { JournalStore } from './storage'
 import { MoodIcon } from './MoodIcon'
+import { Toast } from './Toast'
+import { useTodayReply } from './useTodayReply'
 
 // The sky shown before a mood is chosen.
 const DEFAULT_SKY: Mood = 'happy'
@@ -29,6 +31,8 @@ type Status =
   | { kind: 'idle' }
   | { kind: 'saved', day: string }
   | { kind: 'error', message: string }
+
+const NO_ENTRIES: Journal = {}
 
 const defaultStore = createLocalStorageStore()
 
@@ -59,6 +63,8 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
   })
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const homeRef = useRef<HTMLElement>(null)
+  const openerRef = useRef<HTMLButtonElement>(null)
+  const hasLeftHome = useRef(false)
 
   const ids = useId()
   const textId = `${ids}-text`
@@ -70,6 +76,7 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
 
   const remaining = MAX_TEXT_LENGTH - countCharacters(draft.text)
   const loading = journal === null
+  const reply = useTodayReply(journal?.[today], journal ?? NO_ENTRIES)
 
   // Load once; prefill today's entry so saving edits it instead of starting blank.
   useEffect(() => {
@@ -135,6 +142,20 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
     box.setSelectionRange(box.value.length, box.value.length)
   }, [view])
 
+  // The browser gives focus back when a dialog closes, but not if it was opened from another
+  // dialog that is gone by then, such as a day chosen in the calendar.
+  useEffect(() => {
+    if (view !== 'home') {
+      hasLeftHome.current = true
+      return
+    }
+    if (!hasLeftHome.current) return
+    const timer = setTimeout(() => {
+      if (document.activeElement === document.body) openerRef.current?.focus({ preventScroll: true })
+    }, EXIT_MS + 30)
+    return () => clearTimeout(timer)
+  }, [view])
+
   // Bring the line just saved into view, and let the message go after a moment.
   useEffect(() => {
     if (status.kind !== 'saved') return
@@ -157,18 +178,21 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
     setStatus({ kind: 'idle' })
   }
 
-  function openDay(day: string) {
-    if (!journal) return
-    if (day !== draft.day) {
-      const lost = hasUnsavedChanges(draft, journal)
-      setDraft(draftForDay(journal, day))
-      setNotice(lost ? switchDayMessage(draft.day) : null)
+  // Reads the latest values from refs so that it never changes, and the list needn't redraw.
+  const openDay = useCallback((day: string) => {
+    const current = journalRef.current
+    const { day: draftDay } = draftRef.current
+    if (!current) return
+    if (day !== draftDay) {
+      const lost = hasUnsavedChanges(draftRef.current, current)
+      setDraft(draftForDay(current, day))
+      setNotice(lost ? switchDayMessage(draftDay) : null)
     } else {
       setNotice(null)
     }
     setStatus({ kind: 'idle' })
     setView('write')
-  }
+  }, [])
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -196,7 +220,7 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
 
   const hasError = status.kind === 'error'
   const isToday = draft.day === today
-  const entries = getWrittenEntries(journal ?? {}, today)
+  const entries = useMemo(() => getWrittenEntries(journal ?? NO_ENTRIES, today), [journal, today])
   const messages = (
     <>
       <p role="status" className="journal-message">{notice ?? ''}</p>
@@ -212,7 +236,7 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
     <>
       <main ref={homeRef} className="home">
         <div className="hero" data-mood={homeMood}>
-          <Scene mood={homeMood} paused={view !== 'home'} />
+          {!loading && <Scene mood={homeMood} paused={view !== 'home'} />}
           <header className="hero-top">
             <h1>Today</h1>
             <p>{formatDay(today)}</p>
@@ -225,6 +249,7 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
           <EntryList
             entries={entries}
             today={today}
+            reply={reply}
             fresh={status.kind === 'saved' ? status.day : null}
             onOpen={openDay}
           />
@@ -235,80 +260,82 @@ function App({ store = defaultStore }: { store?: JournalStore }) {
 
         <div className="ground" />
 
-        <div role="status" className="toast">{status.kind === 'saved' ? 'Saved.' : ''}</div>
+        <Toast message={status.kind === 'saved' ? 'Saved.' : null} />
         <nav aria-label="Journal" className="bar">
-          <button type="button" className="bar-days" disabled={loading} onClick={() => setView('days')}>
+          <button ref={openerRef} type="button" className="bar-days" disabled={loading} onClick={() => setView('days')}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 6.500h16v13H4ZM4 10.500h16M8 4v4M16 4v4M8 14.500h.01M12 14.500h.01M16 14.500h.01" />
+              <path d="M4 6.5h16v13H4ZM4 10.5h16M8 4v4M16 4v4M8 14.5h.01M12 14.5h.01M16 14.5h.01" />
             </svg>
             Days
           </button>
           <button type="button" className="bar-write" disabled={loading} onClick={() => openDay(today)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16.5 4.500l3 3L9 18Z" /></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16.5 4.5l3 3L9 18Z" /></svg>
             {journal?.[today] ? 'Edit today' : 'Write today'}
           </button>
         </nav>
       </main>
 
-      {view === 'days' && (
-        <DaysDialog journal={journal ?? {}} today={today} onOpen={openDay} onClose={() => setView('home')} />
-      )}
+      <DaysDialog open={view === 'days'} journal={journal ?? {}} today={today} onOpen={openDay} onClose={() => setView('home')} />
 
-      {view === 'write' && (
-        <Dialog label={isToday ? 'Write today' : `Write ${formatDay(draft.day)}`} className="write" mood={draft.mood || DEFAULT_SKY} onClose={() => setView('home')}>
-          <Scene mood={draft.mood || DEFAULT_SKY} />
-          <form className="journal-form" onSubmit={handleSubmit} noValidate>
+      <Dialog
+        open={view === 'write'}
+        label={isToday ? 'Write today' : `Write ${formatDay(draft.day)}`}
+        className="write"
+        mood={draft.mood || DEFAULT_SKY}
+        onClose={() => setView('home')}
+      >
+        <Scene mood={draft.mood || DEFAULT_SKY} />
+        <form className="journal-form" onSubmit={handleSubmit} noValidate>
           <div className="journal-meta">
-              <p id={dateId} className="journal-date">{formatDay(draft.day)}</p>
-              <CloseButton onClick={() => setView('home')} />
-            </div>
-            <label id={labelId} htmlFor={textId} className="journal-label">
-              {isToday ? 'How was today?' : 'How was your day?'}
-            </label>
-            <textarea
-              ref={textareaRef}
-              id={textId}
-              name="text"
-              rows={1}
-              placeholder="e.g. Soup on the stove, fairy lights up"
-              value={draft.text}
-              onChange={handleTextChange}
-              required
-              aria-labelledby={`${labelId} ${dateId}`}
-              aria-describedby={hasError ? `${countId} ${errorId}` : countId}
-              aria-invalid={hasError || undefined}
-            />
-            <p id={countId} className={`journal-count${remaining <= 20 ? ' is-low' : ''}`}>
-              {remainingLabel(remaining)}
-            </p>
-            <p className="visually-hidden" aria-live="polite" aria-atomic="true">
-              {announcement}
-            </p>
+            <p id={dateId} className="journal-date">{formatDay(draft.day)}</p>
+            <CloseButton onClick={() => setView('home')} />
+          </div>
+          <label id={labelId} htmlFor={textId} className="journal-label">
+            {isToday ? 'How was today?' : 'How was your day?'}
+          </label>
+          <textarea
+            ref={textareaRef}
+            id={textId}
+            name="text"
+            rows={1}
+            placeholder="e.g. Soup on the stove, fairy lights up"
+            value={draft.text}
+            onChange={handleTextChange}
+            required
+            aria-labelledby={`${labelId} ${dateId}`}
+            aria-describedby={hasError ? `${countId} ${errorId}` : countId}
+            aria-invalid={hasError || undefined}
+          />
+          <p id={countId} className={`journal-count${remaining <= 20 ? ' is-low' : ''}`}>
+            {remainingLabel(remaining)}
+          </p>
+          <p className="visually-hidden" aria-live="polite" aria-atomic="true">
+            {announcement}
+          </p>
 
-            <div className="journal-actions">
-              <fieldset className="journal-mood">
-                <legend className="visually-hidden">Mood</legend>
-                {MOODS.map((mood) => (
-                  <label key={mood} className="mood-option">
-                    <input
-                      type="radio"
-                      name="mood"
-                      value={mood}
-                      checked={draft.mood === mood}
-                      onChange={handleMoodChange}
-                      required
-                    />
-                    <MoodIcon mood={mood} />
-                    {MOOD_LABEL[mood]}
-                  </label>
-                ))}
-              </fieldset>
-              <button type="submit" className="save">Save</button>
-            </div>
-            {messages}
-          </form>
-        </Dialog>
-      )}
+          <div className="journal-actions">
+            <fieldset className="journal-mood" data-pick={draft.mood ? MOODS.indexOf(draft.mood) : undefined}>
+              <legend className="visually-hidden">Mood</legend>
+              {MOODS.map((mood) => (
+                <label key={mood} className="mood-option">
+                  <input
+                    type="radio"
+                    name="mood"
+                    value={mood}
+                    checked={draft.mood === mood}
+                    onChange={handleMoodChange}
+                    required
+                  />
+                  <MoodIcon mood={mood} />
+                  {MOOD_LABEL[mood]}
+                </label>
+              ))}
+            </fieldset>
+            <button type="submit" className="save">Save</button>
+          </div>
+          {messages}
+        </form>
+      </Dialog>
     </>
   )
 }

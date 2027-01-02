@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { Mood } from './journal'
+import { usePresence } from './usePresence'
 
-type Props = { label: string, className: string, mood?: Mood, onClose: () => void, children: ReactNode }
+type BoxProps = { label: string, className: string, mood?: Mood, onClose: () => void, leaving: boolean, children: ReactNode }
 
-/** A modal that is open for as long as it is rendered. Escape closes it. */
-export function Dialog({ label, className, mood, onClose, children }: Props) {
+function DialogBox({ label, className, mood, leaving, onClose, children }: BoxProps) {
   const ref = useRef<HTMLDialogElement>(null)
 
   useLayoutEffect(() => {
@@ -24,6 +24,8 @@ export function Dialog({ label, className, mood, onClose, children }: Props) {
       ref={ref}
       className={className}
       data-mood={mood}
+      data-leaving={leaving || undefined}
+      inert={leaving}
       aria-label={label}
       onCancel={(e) => {
         e.preventDefault()
@@ -39,6 +41,16 @@ export function Dialog({ label, className, mood, onClose, children }: Props) {
       {children}
     </dialog>
   )
+}
+
+export const EXIT_MS = 240 // matches the leaving animations in App.css
+
+type Props = Omit<BoxProps, 'leaving'> & { open: boolean }
+
+/** A modal that fades in and out. Escape closes it. Its children are mounted only while it shows. */
+export function Dialog({ open, ...box }: Props) {
+  const { present, leaving } = usePresence(open, EXIT_MS)
+  return present ? <DialogBox {...box} leaving={leaving} /> : null
 }
 
 export function CloseButton({ onClick }: { onClick: () => void }) {

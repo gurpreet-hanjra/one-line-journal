@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, describeDay, formatMonth, getMonthDays, getWrittenEntries, leadingBlanks, listDate } from './dayList'
+import { addDays, addMonths, describeDay, formatMonth, getMonthDays, getWrittenEntries, groupByMonth, leadingBlanks, monthHeading, shortDate } from './dayList'
 import type { Journal, JournalEntry, Mood } from './journal'
 
 const entry = (day: string, mood: Mood = 'happy', text = 'a line'): JournalEntry =>
@@ -39,13 +39,21 @@ describe('getWrittenEntries', () => {
 
 describe('day names', () => {
   it('shows Today, a short date, and the year only when it differs', () => {
-    expect(listDate('2026-11-21', '2026-11-21')).toBe('Today')
-    expect(listDate('2026-11-17', '2026-11-21')).toBe('Tue, Nov 17')
-    expect(listDate('2026-12-31', '2027-01-01')).toBe('Thu, Dec 31, 2026')
+    expect(shortDate('2026-11-21', '2026-11-21')).toBe('Today')
+    expect(shortDate('2026-11-07', '2026-11-21')).toBe('Sat 7')
+    expect(monthHeading('2026-11', '2026-12-02')).toBe('November')
+    expect(monthHeading('2026-12', '2027-01-01')).toBe('December 2026')
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
   })
 
   it('describes a day with the mood name the user sees', () => {
     expect(describeDay({ day: '2026-11-17', entry: entry('2026-11-17', 'sad') }, '2026-11-21')).toBe('Tuesday, November 17, Heavy')
     expect(describeDay({ day: '2026-11-21' }, '2026-11-21')).toBe('Today, Saturday, November 21, not written')
   })
+})
+
+it('groups days by month in the order given', () => {
+  const entry = (day: string) => ({ day, text: 'x', mood: 'calm' as const, createdAt: '', updatedAt: '' })
+  const groups = groupByMonth(['2027-01-02', '2027-01-01', '2026-12-30'].map(entry))
+  expect(groups.map((g) => [g.month, g.entries.length])).toEqual([['2027-01', 2], ['2026-12', 1]])
 })

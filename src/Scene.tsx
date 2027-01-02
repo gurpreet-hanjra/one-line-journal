@@ -27,9 +27,12 @@ const SCENES: Record<Mood, { large: string, small: string }> = {
 export function Scene({ mood, paused = false }: { mood: Mood, paused?: boolean }) {
   // Show the current mood first, then fetch the other three so switching is instant.
   const [preload, setPreload] = useState(false)
+  // The mood being faded out keeps its last frame, so the water doesn't jump under the new picture.
+  const [moods, setMoods] = useState<{ now: Mood, before: Mood | null }>({ now: mood, before: null })
+  if (mood !== moods.now) setMoods({ now: mood, before: moods.now })
 
   return (
-    <div className="scene" data-mood={mood} aria-hidden="true">
+    <div className={`scene${preload ? ' is-loaded' : ''}`} data-mood={mood} data-paused={paused || undefined} aria-hidden="true">
       <div className="scene-camera">
         {MOODS.filter((m) => m === mood || preload).map((m) => (
           <div key={m} className={`scene-picture${m === mood ? ' is-on' : ''}`}>
@@ -37,7 +40,7 @@ export function Scene({ mood, paused = false }: { mood: Mood, paused?: boolean }
               <source media="(max-width: 700px)" srcSet={SCENES[m].small} />
               <img src={SCENES[m].large} alt="" decoding="async" onLoad={() => setPreload(true)} />
             </picture>
-            {m === mood && m !== 'sad' && !paused && <SceneMotion mood={m} />}
+            {m !== 'sad' && (m === mood || m === moods.before) && <SceneMotion mood={m} paused={paused || m !== mood} />}
           </div>
         ))}
       </div>

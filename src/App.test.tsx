@@ -71,7 +71,7 @@ const writeButton = () => screen.getByRole('button', { name: /^(Write|Edit) toda
 const daysDialog = () => screen.getByRole('dialog', { name: 'Days' })
 const dayButton = (name: string | RegExp) => within(daysDialog()).getByRole('button', { name })
 const entries = () => screen.getByRole('region', { name: 'Your entries' })
-const entryDays = () => within(entries()).queryAllByRole('button').map((b) => b.getAttribute('data-day'))
+const entryDays = () => within(entries()).queryAllByRole('button').filter((b) => b.hasAttribute('data-day')).map((b) => b.getAttribute('data-day'))
 
 /** Leaves the writing page if it is open, then chooses a day in the calendar. */
 async function pick(user: UserEvent, name: string | RegExp) {
@@ -219,7 +219,7 @@ describe('saving', () => {
     await user.click(saveButton())
 
     const saved = await screen.findByText('Saved.')
-    expect(saved).toHaveAttribute('role', 'status')
+    expect((saved).closest('[role=status]')).not.toBeNull()
     expect(store.save).toHaveBeenCalledTimes(1)
     expect(store.saved?.[SATURDAY]).toMatchObject({ text: 'a good day', mood: 'happy', day: SATURDAY })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -325,7 +325,7 @@ describe('day change when returning to the tab', () => {
     await leaveAndReturnAt(MONDAY_MORNING)
 
     const note = screen.getByText(/It's now Monday, November 23/)
-    expect(note).toHaveAttribute('role', 'status')
+    expect((note).closest('[role=status]')).not.toBeNull()
   })
 
   it('omits the "cleared" part when nothing was typed', async () => {
@@ -435,8 +435,8 @@ describe('mood scene', () => {
 
   it('rests the home scene while another page is open', async () => {
     await renderWriting()
-    expect(homeScene().querySelector('.scene-motion')).toBeNull()
-    expect(writingScene().querySelector('.scene-motion')).not.toBeNull()
+    expect(homeScene()).toHaveAttribute('data-paused')
+    expect(writingScene()).not.toHaveAttribute('data-paused')
   })
 
   it("shows a chosen past day's mood", async () => {
@@ -511,6 +511,85 @@ describe('home page', () => {
     await leaveAndReturnAt(new Date(2026, 10, 22, 9, 0))
     expect(screen.getByText(/Your unsaved entry for Saturday, November 21 was cleared/)).toBeInTheDocument()
     expect(screen.getByText('Sunday, November 22')).toBeInTheDocument()
+  })
+})
+
+describe('reply', () => {
+  const TUESDAY = '2026-11-17'
+
+  it('answers today only', async () => {
+    const journal = { ...journalWith('today words', 'happy', SATURDAY, SATURDAY_NOON), ...journalWith('older', 'happy', TUESDAY, SATURDAY_NOON) }
+    const { container } = await renderApp(fakeStore(journal))
+    expect(container.querySelectorAll('.reply')).toHaveLength(1)
+    expect(container.querySelector('.is-today .reply')).toHaveTextContent(/proud/)
+  })
+
+  it('gives none for a missed day filled in later', async () => {
+    const { user, container } = await renderApp()
+    await pick(user, /Tuesday, November 17/)
+    await user.type(box(), 'catching up')
+    await user.click(happy())
+    await user.click(saveButton())
+    await screen.findByText('Saved.')
+    expect(container.querySelector('.reply')).toBeNull()
+  })
+
+  it('on a Heavy day recalls an earlier good one', async () => {
+    const journal = { ...journalWith('nothing went right', 'sad', SATURDAY, SATURDAY_NOON), ...journalWith('Long walk by the canal.', 'happy', TUESDAY, SATURDAY_NOON) }
+    const { container } = await renderApp(fakeStore(journal))
+    expect(container.querySelector('.reply')).toHaveTextContent('On Tuesday you wrote: “Long walk by the canal.”')
+  })
+
+  describe("with the browser's own AI", () => {
+    const create = vi.fn()
+    const useAi = (status: string, answer = 'Nice work, keep going.') => {
+      create.mockReset().mockResolvedValue({ prompt: async () => answer, destroy: () => {} })
+      vi.stubGlobal('LanguageModel', { availability: async () => status, create })
+    }
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      localStorage.clear()
+    })
+    const reply = (container: HTMLElement) => container.querySelector('.reply')
+    const today = (mood: 'happy' | 'sad', text = 'a day') => fakeStore(journalWith(text, mood, SATURDAY, SATURDAY_NOON))
+
+    it('shows what it writes', async () => {
+      useAi('available')
+      const { container } = await renderApp(today('happy'))
+      await waitFor(() => expect(reply(container)).toHaveTextContent('Nice work, keep going.'))
+    })
+
+    it('never asks it on a Heavy day or about a dangerous line', async () => {
+      useAi('available')
+      const first = await renderApp(today('sad'))
+      expect(reply(first.container)).not.toBeEmptyDOMElement()
+      first.unmount()
+      await renderApp(today('happy', 'I want to die'))
+      expect(create).not.toHaveBeenCalled()
+    })
+
+    it('falls back to a written reply when it fails', async () => {
+      useAi('available')
+      create.mockRejectedValue(new Error('no'))
+      const { container } = await renderApp(today('happy'))
+      await waitFor(() => expect(reply(container)).toHaveTextContent(/proud/))
+    })
+
+    it('downloads only when asked', async () => {
+      useAi('downloadable')
+      const { user, container } = await renderApp(today('happy'))
+      const offer = await screen.findByRole('button', { name: /one-time download/ })
+      expect(reply(container)).toHaveTextContent(/proud/)
+      expect(create).not.toHaveBeenCalled()
+      await user.click(offer)
+      await waitFor(() => expect(reply(container)).toHaveTextContent('Nice work, keep going.'))
+    })
+  })
+
+  it('shows where to get help instead when a line sounds dangerous', async () => {
+    const { container } = await renderApp(fakeStore(journalWith('I want to die', 'meh', SATURDAY, SATURDAY_NOON)))
+    expect(container.querySelector('.reply')).toHaveTextContent(/have to carry it alone/)
+    expect(screen.getByRole('link', { name: '116 123' })).toHaveAttribute('href', 'tel:116123')
   })
 })
 
@@ -622,7 +701,7 @@ describe('label and switch note', () => {
       await pick(user, /Tuesday, November 17/)
 
       const note = screen.getByText(SWITCH_NOTE)
-      expect(note).toHaveAttribute('role', 'status')
+      expect((note).closest('[role=status]')).not.toBeNull()
     })
 
     it('shows the note when only the mood was changed and not saved', async () => {

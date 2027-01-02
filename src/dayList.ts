@@ -10,21 +10,50 @@ export function getWrittenEntries(journal: Journal, today: string): JournalEntry
   return Object.keys(journal).filter((day) => day <= today).sort().reverse().map((day) => journal[day])
 }
 
-const partsFormatter = new Intl.DateTimeFormat('en-US', {
-  weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC',
-})
-
 const toUtc = (day: string) => {
   const [y, m, d] = day.split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, d))
 }
 
-/** 'Today' or 'Tue, Nov 17', plus the year when it is not the year of `today`. */
-export function listDate(day: string, today: string): string {
-  if (day === today) return 'Today'
-  const year = day.slice(0, 4)
-  const date = partsFormatter.format(toUtc(day))
-  return year === today.slice(0, 4) ? date : `${date}, ${year}`
+const formatter = (options: Intl.DateTimeFormatOptions) => {
+  const format = new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' })
+  return (day: string) => format.format(toUtc(day))
+}
+
+/** '2026-11-17' -> 'Tuesday' */
+export const formatWeekday = formatter({ weekday: 'long' })
+/** '2026-11-17' -> 'November 17' */
+export const formatMonthDay = formatter({ month: 'long', day: 'numeric' })
+const formatShortWeekday = formatter({ weekday: 'short' })
+const formatMonthName = formatter({ month: 'long' })
+
+/** ('2026-12-31', 1) -> '2027-01-01' */
+export function addDays(day: string, count: number): string {
+  const date = toUtc(day)
+  date.setUTCDate(date.getUTCDate() + count)
+  return date.toISOString().slice(0, 10)
+}
+
+/** 'Today' or 'Tue 17'. The month stands above the group of days. */
+export function shortDate(day: string, today: string): string {
+  return day === today ? 'Today' : `${formatShortWeekday(day)} ${Number(day.slice(8))}`
+}
+
+/** 'November', plus the year when it is not the year of `today`. */
+export function monthHeading(month: string, today: string): string {
+  return month.slice(0, 4) === today.slice(0, 4) ? formatMonthName(`${month}-01`) : formatMonth(month)
+}
+
+/** Splits entries into runs of the same month, keeping their order. */
+export function groupByMonth(entries: JournalEntry[]): { month: string, entries: JournalEntry[] }[] {
+  const groups: { month: string, entries: JournalEntry[] }[] = []
+  for (const entry of entries) {
+    const month = entry.day.slice(0, 7)
+    const last = groups.at(-1)
+    if (last?.month === month) last.entries.push(entry)
+    else groups.push({ month, entries: [entry] })
+  }
+  return groups
 }
 
 /** Accessible name for a day, e.g. "Tuesday, November 17, Bright" or "Today, Saturday, November 21, not written". */

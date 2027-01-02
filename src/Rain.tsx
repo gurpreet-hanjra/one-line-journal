@@ -2,10 +2,14 @@ import { useEffect, useRef } from 'react'
 
 type Drop = { x: number, y: number, depth: number, lean: number, pace: number, glint: number, land: number }
 type Ripple = { x: number, y: number, age: number, size: number }
-type Veil = { x: number, width: number, pace: number, phase: number }
 
 const FADE_MS = 900 // matches the opacity transition in App.css
 const RIPPLE_SECONDS = 1.3
+const MAX_RATIO = 1.5 // drops are soft, so sharper pixels would cost time and not show
+// A device that can't keep up gets lighter rain, step by step.
+const SLOW_FRAME_MS = 34
+const SLOW_FRAMES = 20
+const FEWEST_DROPS = 90
 const random = (min: number, max: number) => min + Math.random() * (max - min)
 
 /** Sideways travel per pixel fallen. Overlapping slow waves, so the wind never looks regular. */
@@ -42,18 +46,6 @@ function dropSprite(): HTMLCanvasElement {
   })
 }
 
-/** A pale, blurry curtain: rain too far away to see as drops. */
-function veilSprite(): HTMLCanvasElement {
-  return sprite(128, 128, (context) => {
-    const glow = context.createRadialGradient(64, 64, 0, 64, 64, 64)
-    glow.addColorStop(0, 'rgba(190, 206, 226, 1)')
-    glow.addColorStop(0.5, 'rgba(190, 206, 226, 0.4)')
-    glow.addColorStop(1, 'rgba(190, 206, 226, 0)')
-    context.fillStyle = glow
-    context.fillRect(0, 0, 128, 128)
-  })
-}
-
 /** Falling rain with depth, gentle wind and ripples on the lake. Draws nothing while inactive. */
 export function Rain({ active }: { active: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -66,13 +58,11 @@ export function Rain({ active }: { active: boolean }) {
 
     const still = matchMedia('(prefers-reduced-motion: reduce)')
     const dropImage = dropSprite()
-    const veilImage = veilSprite()
     let width = 0
     let height = 0
     let ratio = 1
     let lakeTop = 0
     let drops: Drop[] = []
-    let veils: Veil[] = []
     let ripples: Ripple[] = []
     let frame = 0
     let last = 0
@@ -94,16 +84,13 @@ export function Rain({ active }: { active: boolean }) {
     function resize() {
       width = canvas!.clientWidth
       height = canvas!.clientHeight
-      ratio = Math.min(devicePixelRatio || 1, 2)
+      ratio = Math.min(devicePixelRatio || 1, MAX_RATIO)
       canvas!.width = Math.round(width * ratio)
       canvas!.height = Math.round(height * ratio)
       // The picture is anchored to the bottom and covers the scene; the lake is its lowest 7%.
       lakeTop = height - 0.07 * Math.max(height, width * 0.5625)
       const count = Math.min(1000, Math.round((width * height) / 1050))
       drops = Array.from({ length: count }, () => newDrop(random(-0.1, 1) * height))
-      veils = Array.from({ length: 4 }, (_, i) => ({
-        x: (i / 4 + random(0, 0.2)) * width, width: random(0.35, 0.7) * width, pace: random(7, 16), phase: random(0, 6),
-      }))
       ripples = []
     }
 
@@ -111,13 +98,6 @@ export function Rain({ active }: { active: boolean }) {
       const wind = windAt(seconds)
       context!.setTransform(ratio, 0, 0, ratio, 0, 0)
       context!.clearRect(0, 0, width, height)
-
-      for (const veil of veils) {
-        veil.x -= veil.pace * step
-        if (veil.x < -veil.width) veil.x = width
-        context!.globalAlpha = 0.07 + 0.035 * Math.sin(seconds * 0.3 + veil.phase)
-        context!.drawImage(veilImage, veil.x, height * 0.1, veil.width, height * 0.95)
-      }
 
       for (const drop of drops) {
         const slope = wind + drop.lean
@@ -158,7 +138,14 @@ export function Rain({ active }: { active: boolean }) {
       context!.globalAlpha = 1
     }
 
+    let slowFrames = 0
     function tick(now: number) {
+      if (last && now - last > SLOW_FRAME_MS) slowFrames += 1
+      else slowFrames = Math.max(0, slowFrames - 1)
+      if (slowFrames > SLOW_FRAMES && drops.length > FEWEST_DROPS) {
+        drops.length = Math.max(FEWEST_DROPS, Math.round(drops.length * 0.7))
+        slowFrames = 0
+      }
       // Cap the step so rain doesn't jump after the tab was in the background.
       draw(now / 1000, last ? Math.min(0.05, (now - last) / 1000) : 0)
       last = now
@@ -190,5 +177,11 @@ export function Rain({ active }: { active: boolean }) {
     }
   }, [active])
 
-  return <canvas ref={canvasRef} className="scene-rain" />
+  return (
+    <div className="scene-rain">
+      {/* Pale curtains: rain too far away to see as drops. */}
+      <i /><i /><i />
+      <canvas ref={canvasRef} />
+    </div>
+  )
 }

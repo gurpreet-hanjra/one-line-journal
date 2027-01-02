@@ -14,6 +14,9 @@ const SMOKE = { left: 1610, top: 870, width: 260, height: 240, chimneyX: 1661, c
 const BIRD_HEIGHT = 720 // above the bottom edge: just over the ridge
 const FRAME_MS = 1000 / 30
 const EASE_IN_SECONDS = 1.5
+// A device that can't keep up gets the still picture back, which costs nothing.
+const SLOW_FRAME_MS = 50
+const SLOW_FRAMES = 45
 
 // Where the water begins, left to right.
 const SHORE: [x: number, y: number][] = [
@@ -80,6 +83,21 @@ function trace(context: CanvasRenderingContext2D, points: [number, number][]) {
   context.fill()
 }
 
+// Where there is water, for each of the two picture sizes. Drawn once.
+const masks: Record<number, HTMLCanvasElement> = {}
+
+function waterMask(width: number, cropLeft: number): HTMLCanvasElement {
+  return lakeCanvas(width, (context) => {
+    context.translate(-cropLeft, -LAKE_TOP)
+    context.filter = 'blur(2px)'
+    trace(context, [...SHORE, [PICTURE.width + 20, PICTURE.height + 20], [-20, PICTURE.height + 20]])
+    context.filter = 'blur(0.7px)'
+    context.globalCompositeOperation = 'destination-out'
+    trace(context, DECK)
+    for (const [x, top, bottom] of POSTS) context.fillRect(x - 1, top, 11, bottom - top)
+  })
+}
+
 /** Returns null where WebGL is missing or the picture can't be read; the lake then stays still. */
 function createWater(canvas: HTMLCanvasElement, image: HTMLImageElement): Water | null {
   const gl = canvas.getContext('webgl', { antialias: false, depth: false, powerPreference: 'low-power' })
@@ -99,15 +117,7 @@ function createWater(canvas: HTMLCanvasElement, image: HTMLImageElement): Water 
   const width = image.naturalWidth
   const cropLeft = width < PICTURE.width ? SMALL_CROP_LEFT : 0
   const picture = lakeCanvas(width, (context) => context.drawImage(image, 0, -LAKE_TOP))
-  const water = lakeCanvas(width, (context) => {
-    context.translate(-cropLeft, -LAKE_TOP)
-    context.filter = 'blur(2px)'
-    trace(context, [...SHORE, [PICTURE.width + 20, PICTURE.height + 20], [-20, PICTURE.height + 20]])
-    context.filter = 'blur(0.7px)'
-    context.globalCompositeOperation = 'destination-out'
-    trace(context, DECK)
-    for (const [x, top, bottom] of POSTS) context.fillRect(x - 1, top, 11, bottom - top)
-  })
+  const water = (masks[width] ??= waterMask(width, cropLeft))
 
   try {
     ;[picture, water].forEach((source, unit) => {
@@ -189,11 +199,13 @@ const HAS_BIRDS: Mood[] = ['happy', 'calm']
 const FLOCK: [x: number, y: number, size: number][] = [[0, 16, 1], [26, 7, 0.85], [44, 20, 0.95], [66, 2, 0.75], [88, 15, 0.8]]
 
 /** Lies over the picture; expects to share a parent with its <img>. */
-export function SceneMotion({ mood }: { mood: Mood }) {
+export function SceneMotion({ mood, paused }: { mood: Mood, paused: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const waterRef = useRef<HTMLCanvasElement>(null)
   const smokeRef = useRef<HTMLCanvasElement>(null)
   const smokeColour = SMOKE_COLOUR[mood]
+  const pausedRef = useRef(paused)
+  const runRef = useRef<() => void>(undefined)
 
   useEffect(() => {
     const root = rootRef.current
@@ -208,6 +220,14 @@ export function SceneMotion({ mood }: { mood: Mood }) {
     let last = 0
     let began = 0
     let onScreen = true
+    let previous = 0
+    let slowFrames = 0
+    let tooSlow = false
+
+    function draw(seconds: number, strength: number) {
+      water?.draw(seconds, strength)
+      if (smokeContext && puff) drawSmoke(smokeContext, puff, seconds, strength)
+    }
 
     function layout() {
       const { clientWidth: width, clientHeight: height } = root!
@@ -236,9 +256,20 @@ export function SceneMotion({ mood }: { mood: Mood }) {
         smoke.height = Math.round(SMOKE.height * scale * ratio)
         smokeContext?.setTransform(smoke.width / SMOKE.width, 0, 0, smoke.height / SMOKE.height, 0, 0)
       }
+      // Resizing wipes the canvases, and a paused scene has no next frame to fill them.
+      if (began) draw(last / 1000, 1)
     }
 
     function tick(now: number) {
+      // Counts up on late frames and down on good ones, so one hiccup doesn't stop it.
+      if (previous && now - previous > SLOW_FRAME_MS) slowFrames += 1
+      else slowFrames = Math.max(0, slowFrames - 1)
+      previous = now
+      if (slowFrames > SLOW_FRAMES) {
+        tooSlow = true
+        root!.classList.add('is-still')
+        return
+      }
       frame = requestAnimationFrame(tick)
       // Slow movement looks the same at half the frames, for half the work.
       if (now - last < FRAME_MS - 4) return
@@ -246,13 +277,13 @@ export function SceneMotion({ mood }: { mood: Mood }) {
       began ||= now
       const seconds = now / 1000
       const strength = Math.min(1, (now - began) / 1000 / EASE_IN_SECONDS)
-      water?.draw(seconds, strength)
-      if (smokeContext && puff) drawSmoke(smokeContext, puff, seconds, strength)
+      draw(seconds, strength)
     }
 
     function run() {
       cancelAnimationFrame(frame)
-      if (onScreen && image!.complete && image!.naturalWidth) frame = requestAnimationFrame(tick)
+      previous = 0
+      if (onScreen && !tooSlow && !pausedRef.current && image!.complete && image!.naturalWidth) frame = requestAnimationFrame(tick)
     }
 
     // Runs again if turning the phone swaps the small picture for the large one.
@@ -263,6 +294,7 @@ export function SceneMotion({ mood }: { mood: Mood }) {
       run()
     }
 
+    runRef.current = run
     const sizes = new ResizeObserver(layout)
     const visibility = new IntersectionObserver(([entry]) => {
       onScreen = entry.isIntersecting
@@ -281,6 +313,12 @@ export function SceneMotion({ mood }: { mood: Mood }) {
       water?.stop()
     }
   }, [smokeColour])
+
+  // Pausing keeps the last frame on screen.
+  useEffect(() => {
+    pausedRef.current = paused
+    runRef.current?.()
+  }, [paused])
 
   return (
     <div ref={rootRef} className="scene-motion">
