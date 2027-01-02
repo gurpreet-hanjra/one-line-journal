@@ -14,6 +14,8 @@ const SMOKE = { left: 1610, top: 870, width: 260, height: 240, chimneyX: 1661, c
 const BIRD_HEIGHT = 720 // above the bottom edge: just over the ridge
 const FRAME_MS = 1000 / 30
 const EASE_IN_SECONDS = 1.5
+// Setting up the water blocks a phone for a moment, so it waits until every transition is over.
+const SETTLE_MS = 1100
 // A device that can't keep up gets the still picture back, which costs nothing.
 const SLOW_FRAME_MS = 50
 const SLOW_FRAMES = 45
@@ -223,6 +225,8 @@ export function SceneMotion({ mood, paused }: { mood: Mood, paused: boolean }) {
     let previous = 0
     let slowFrames = 0
     let tooSlow = false
+    let ready = false
+    let settle: ReturnType<typeof setTimeout> | undefined
 
     function draw(seconds: number, strength: number) {
       water?.draw(seconds, strength)
@@ -283,31 +287,40 @@ export function SceneMotion({ mood, paused }: { mood: Mood, paused: boolean }) {
     function run() {
       cancelAnimationFrame(frame)
       previous = 0
-      if (onScreen && !tooSlow && !pausedRef.current && image!.complete && image!.naturalWidth) frame = requestAnimationFrame(tick)
+      if (ready && onScreen && !tooSlow && !pausedRef.current && image!.complete && image!.naturalWidth) frame = requestAnimationFrame(tick)
     }
 
-    // Runs again if turning the phone swaps the small picture for the large one.
     function begin() {
+      if (pausedRef.current || !image!.complete || !image!.naturalWidth) return
+      ready = true
       if (waterRef.current) water = createWater(waterRef.current, image!)
       root!.classList.toggle('has-water', water !== null)
       layout()
       run()
     }
 
-    runRef.current = run
+    function beginSoon() {
+      clearTimeout(settle)
+      settle = setTimeout(begin, SETTLE_MS)
+    }
+
+    // A scene that was paused before it got going starts once it is back.
+    runRef.current = () => (ready || pausedRef.current ? run() : beginSoon())
     const sizes = new ResizeObserver(layout)
     const visibility = new IntersectionObserver(([entry]) => {
       onScreen = entry.isIntersecting
       run()
     })
-    image.addEventListener('load', begin)
-    if (image.complete && image.naturalWidth) begin()
+    // Loads again if turning the phone swaps the small picture for the large one.
+    image.addEventListener('load', beginSoon)
+    beginSoon()
     sizes.observe(root)
     visibility.observe(root)
 
     return () => {
       cancelAnimationFrame(frame)
-      image.removeEventListener('load', begin)
+      clearTimeout(settle)
+      image.removeEventListener('load', beginSoon)
       sizes.disconnect()
       visibility.disconnect()
       water?.stop()
