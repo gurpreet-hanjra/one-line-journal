@@ -73,4 +73,13 @@ describe('parseJournal', () => {
     })
     expect(parseJournal(raw)).toEqual(valid)
   })
+
+  it('keeps entries with any of the four moods, including ones saved before calm and meh existed', () => {
+    const moods = ['happy', 'calm', 'meh', 'sad']
+    const raw = Object.fromEntries(moods.map((mood, i) => {
+      const day = `2026-11-1${i}`
+      return [day, { text: 'x', createdAt: 'x', updatedAt: 'x', day, mood }]
+    }))
+    expect(parseJournal(JSON.stringify(raw))).toEqual(raw)
+  })
 })

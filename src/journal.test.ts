@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { countCharacters, getWeekStart, saveJournal, toLocalDay, truncateToCharacters, weekStart } from './journal'
+import { countCharacters, getWeekStart, MOODS, saveJournal, toLocalDay, truncateToCharacters, weekStart } from './journal'
 import type { Journal, Mood } from './journal'
 
 // Local times in America/Los_Angeles (pinned in vite.config.ts).
@@ -125,7 +125,13 @@ describe('mood is required', () => {
   // Callers outside TypeScript (e.g. form data) can still pass bad values.
   const saveUntyped = saveJournal as (journal: Journal, text: string, mood: unknown, day: string, now: Date) => ReturnType<typeof saveJournal>
 
-  it('stores either mood', () => {
+  it('stores every mood', () => {
+    for (const mood of MOODS) {
+      expect(saveOk(EMPTY, 'a day', TODAY, NOON_SAT, mood)[TODAY].mood).toBe(mood)
+    }
+  })
+
+  it('keeps the original happy and sad values', () => {
     expect(saveOk(EMPTY, 'good day', TODAY, NOON_SAT, 'happy')[TODAY].mood).toBe('happy')
     expect(saveOk(EMPTY, 'rough day', TODAY, NOON_SAT, 'sad')[TODAY].mood).toBe('sad')
   })

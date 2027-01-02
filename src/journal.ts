@@ -1,4 +1,5 @@
-export type Mood = 'happy' | 'sad';
+// Stored values. The names shown to the user live in moods.ts.
+export type Mood = 'happy' | 'calm' | 'meh' | 'sad';
 
 export type JournalEntry = {
     text: string; // 300 chars limit (user-perceived characters)
@@ -15,7 +16,7 @@ export type JournalResult = { ok: true, journal: Journal } | { ok: false, error:
 export const MAX_TEXT_LENGTH = 300
 export const weekStart = 'Monday'
 
-const MOODS: readonly Mood[] = ['happy', 'sad']
+export const MOODS: readonly Mood[] = ['happy', 'calm', 'meh', 'sad']
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
@@ -64,7 +65,7 @@ export function truncateToCharacters(text: string, max: number): string {
     return out
 }
 
-function isMood(value: unknown): value is Mood {
+export function isMood(value: unknown): value is Mood {
     return MOODS.includes(value as Mood)
 }
 
@@ -79,7 +80,7 @@ export function saveJournal(journal: Journal, text: string, mood: Mood, day: str
     if (countCharacters(trimmed) > MAX_TEXT_LENGTH) {
         return { ok: false, error: `Text cannot exceed ${MAX_TEXT_LENGTH} characters` }
     }
-    if (!isMood(mood)) return { ok: false, error: 'Mood must be happy or sad' }
+    if (!isMood(mood)) return { ok: false, error: 'Choose a mood for the day' }
     if (!parseDay(day)) return { ok: false, error: 'Day must be a valid YYYY-MM-DD date' }
     // Zero-padded YYYY-MM-DD strings compare correctly as strings.
     if (day > toLocalDay(now)) return { ok: false, error: 'Cannot write an entry for a future day' }

@@ -1,145 +1,1047 @@
-.journal {
-  width: 100%;
-  max-width: 36rem;
-  margin: 0 auto;
-  padding: 3rem 1.5rem;
-  text-align: left;
-  box-sizing: border-box;
+/* Registered as colours so that they can fade from one mood to the next. */
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #10283d; }
+@property --glow { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --field { syntax: '<color>'; inherits: true; initial-value: transparent; }
+
+/* ---- One palette per mood; the text on the picture and the writing page read these. ---- */
+
+:root {
+  --navy: #10283d;
+  --accent: #a63c2b; /* the red of the house */
+  --paper: #f4f8fb;
+  --ease-out: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --shade: 0 0 0 0.5px rgba(16, 40, 61, 0.16), 0 8px 26px rgba(16, 40, 61, 0.2);
+  /* Light caught along the rim of a piece of glass, and the shade it casts. */
+  --rim:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95), inset 1px 0 1px rgba(255, 255, 255, 0.45),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.5), inset 0 -8px 16px -10px rgba(255, 255, 255, 0.6),
+    var(--shade);
+  --frost: blur(16px) saturate(1.8);
+  --red-glass: linear-gradient(rgba(182, 62, 44, 0.9), rgba(154, 50, 35, 0.92));
+  --red-glass-hover: linear-gradient(rgba(160, 52, 36, 0.94), rgba(136, 42, 28, 0.95));
+  --edge: max(20px, calc(50vw - 360px)); /* everything lines up on one 720px column */
 }
 
-.journal h1 {
-  color: var(--text-h);
-  font-family: var(--heading);
-  font-size: 1.75rem;
-  margin: 0 0 1.5rem;
+.hero,
+.write {
+  transition: --ink 0.6s, --glow 0.6s, --field 0.6s;
+
+  --ink: #10283d;
+  --glow: rgba(255, 255, 255, 0.55);
+  --field: rgba(255, 255, 255, 0.36);
+  --rain: 0;
+}
+
+[data-mood='calm'] {
+  --ink: #2b1f42;
+  --glow: rgba(255, 236, 230, 0.6);
+}
+
+[data-mood='meh'] {
+  --ink: #1d2a31;
+}
+
+[data-mood='sad'] {
+  --ink: #fff;
+  --glow: rgba(12, 18, 28, 0.6);
+  --field: rgba(150, 172, 204, 0.16);
+  --rain: 1;
+}
+
+/* The days in the list and the calendar, in the colours of their skies. */
+.is-happy { --sky: url('./assets/scenes/happy-strip.webp'); --tint: #dcecfa; --entry-ink: #10283d; }
+.is-calm { --sky: url('./assets/scenes/calm-strip.webp'); --tint: #f4dfe3; --entry-ink: #2b1f42; }
+.is-meh { --sky: url('./assets/scenes/meh-strip.webp'); --tint: #dfe4e5; --entry-ink: #1d2a31; }
+.is-sad { --sky: url('./assets/scenes/sad-strip.webp'); --tint: #3b485c; --entry-ink: #fff; }
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+/* ---- Scenery ---- */
+
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.scene-camera,
+.scene-picture,
+.scene-picture img,
+.scene-motion {
+  position: absolute;
+  inset: 0;
+}
+
+/* Isolated so the z-indexes inside never lift the scenery above the form. */
+.scene {
+  isolation: isolate;
+  pointer-events: none;
+}
+
+/* The new picture fades in over the old one, which only then disappears. */
+.scene-picture {
+  opacity: 0;
+  transition: opacity 0s 0.9s;
+}
+
+.scene-picture.is-on {
+  z-index: 1;
+  opacity: 1;
+  transition: opacity 0.9s;
+}
+
+.scene-mist,
+.scene-rain {
+  z-index: 2;
+}
+
+/* The very first picture fades in once it has loaded. */
+.scene-picture img {
+  opacity: 0;
+  transition: opacity 0.7s;
+}
+
+.scene.is-loaded .scene-picture img {
+  opacity: 1;
+}
+
+.scene[data-paused] * {
+  animation-play-state: paused;
+}
+
+/* The controls blur what is behind them; a sky that stays put there costs far less. */
+.write .scene-camera {
+  animation: none;
+}
+
+.scene-motion.is-still .scene-birds {
+  display: none;
+}
+
+/* Anchored to the bottom so the lake and house always show; the crop favours the house. */
+.scene-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% 100%; /* also in SceneMotion.tsx */
+}
+
+.scene-camera {
+  transform-origin: 62% 90%;
+  animation: breathe 40s ease-in-out infinite alternate;
+}
+
+.scene-water,
+.scene-smoke {
+  position: absolute;
+}
+
+/* Shown only once it can draw, so the still lake is what you see otherwise. */
+.scene-water {
+  inset: auto 0 0;
+  width: 100%;
+  visibility: hidden;
+}
+
+.has-water .scene-water {
+  visibility: visible;
+}
+
+/* A few distant birds cross about once a minute. */
+.scene-birds {
+  position: absolute;
+  bottom: var(--bird-height, 50%);
+  left: 0;
+  width: 74px;
+  overflow: visible;
+  fill: #26303f;
+  opacity: 0.72;
+  animation: cross 64s linear 3s infinite backwards;
+}
+
+.scene-birds path {
+  transform-origin: 8px 6px;
+  animation: flap 3s ease-in-out infinite;
+}
+
+@keyframes cross {
+  from { transform: translate(-90px, 0); }
+  50% { transform: translate(calc(100vw + 20px), -38px) scale(0.8); }
+  to { transform: translate(calc(100vw + 20px), -38px) scale(0.8); }
+}
+
+/* Three beats, then a glide. */
+@keyframes flap {
+  0%, 20%, 40%, 62%, 100% { transform: scaleY(1); }
+  10%, 30%, 50% { transform: scaleY(-0.55); }
+}
+
+/* A slow band of mist over the forest. */
+.scene-mist {
+  position: absolute;
+  inset: auto -30% 14%;
+  height: 16%;
+  background:
+    radial-gradient(closest-side, rgba(255, 255, 255, 0.34), transparent) 8% 60% / 46% 70% no-repeat,
+    radial-gradient(closest-side, rgba(255, 255, 255, 0.26), transparent) 62% 40% / 40% 60% no-repeat;
+  opacity: 0.5;
+  animation: mist 46s ease-in-out infinite alternate;
+}
+
+[data-mood='sad'] .scene-mist {
+  opacity: 0.22;
+}
+
+.scene-rain {
+  position: absolute;
+  inset: 0;
+  opacity: var(--rain);
+  transition: opacity 0.9s;
+}
+
+.scene-rain canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.scene-rain i {
+  position: absolute;
+  inset: 8% auto 0 0;
+  width: 60%;
+  background: radial-gradient(closest-side, rgba(190, 206, 226, 0.1), rgba(190, 206, 226, 0.04) 50%, transparent);
+  animation: veil 52s linear infinite;
+}
+
+.scene-rain i:nth-child(2) { width: 42%; animation-duration: 38s; animation-delay: -14s; }
+.scene-rain i:nth-child(3) { width: 74%; animation-duration: 67s; animation-delay: -41s; }
+
+/* Nothing falls on the other moods, so nothing there should cost anything. */
+.scene:not([data-mood='sad']) .scene-rain {
+  visibility: hidden;
+  transition: opacity 0.9s, visibility 0.9s;
+}
+
+@keyframes veil {
+  from { transform: translateX(105vw); }
+  to { transform: translateX(-105%); }
+}
+
+@keyframes breathe {
+  from { transform: scale(1); }
+  to { transform: scale(1.05); }
+}
+
+@keyframes mist {
+  from { transform: translateX(-9%); }
+  to { transform: translateX(9%); }
+}
+
+/* ---- Home: the scene, then the days ---- */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  color: var(--navy);
+  background: var(--paper);
+}
+
+.hero {
+  position: relative;
+  height: clamp(300px, 46svh, 520px);
+}
+
+/* On wide screens the mountains reach up to the date, so the sky is softened behind it. */
+@media (min-width: 900px) {
+  .hero {
+    height: clamp(300px, 54svh, 620px);
+  }
+
+  .hero::before {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    height: 170px;
+    content: '';
+    background: linear-gradient(var(--glow) 45%, transparent);
+  }
+}
+
+.hero-top {
+  position: relative;
+  z-index: 1;
+  padding: calc(16px + env(safe-area-inset-top)) var(--edge) 0;
+  color: var(--ink);
+  text-shadow: 0 0 14px var(--glow);
+}
+
+.hero-top h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.hero-top > p:first-of-type {
+  margin: 0;
+  font-weight: 600;
+}
+
+.entry-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry-month h3 {
+  margin: 0;
+  padding: 18px var(--edge) 8px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+/* A calm strip of colour per day, with that day's sky at its far end. */
+.entry {
+  --sky-width: max(130px, 38vw);
+
+  color: var(--entry-ink);
+  background:
+    linear-gradient(90deg, var(--tint) calc(100% - var(--sky-width)), transparent),
+    var(--sky) 100% 50% / auto max(100%, 84px) no-repeat,
+    var(--tint);
+  border-top: 2px solid #fff;
+  /* Days off screen aren't laid out or painted, so a journal of years stays quick. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 92px;
+}
+
+.entry button[data-day] {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 13px calc(var(--edge) + 64px) 15px var(--edge);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.entry-date {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.entry-date .mood-icon {
+  width: 30px;
+  height: 20px;
+  margin-left: -5px;
+}
+
+/* A dark cloud would vanish on the dark strip. */
+.is-sad .entry-date .mood-icon {
+  filter: brightness(1.55);
+}
+
+.entry-text {
+  display: block;
+  margin-top: 3px;
+  font-size: 1.4375rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+@media (max-width: 359px) {
+  .entry-text {
+    font-size: 1.25rem;
+  }
+}
+
+.entry-text.is-long {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.42;
+  letter-spacing: 0;
+}
+
+/* With room to spare, the days keep to the same column as the date and the buttons. */
+@media (min-width: 800px) {
+  .entries {
+    padding: 20px var(--edge) 0;
+  }
+
+  .entry-month h3 {
+    padding: 18px 4px 8px;
+  }
+
+  .entry-list {
+    display: grid;
+    gap: 8px;
+  }
+
+  .entry {
+    --sky-width: 300px;
+
+    border: 0;
+    border-radius: 20px;
+  }
+
+  .entry button[data-day] {
+    padding: 13px 150px 16px 22px;
+  }
+}
+
+/* ---- The reply under today's line ---- */
+
+/* Opens to the height of its text. */
+.reply-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: open-up 0.45s var(--ease-out);
+}
+
+.reply-room {
+  min-height: 0;
+  padding: 0 var(--edge) 18px;
+  overflow: clip;
+  overflow-clip-margin: 24px;
+}
+
+@media (min-width: 800px) {
+  .reply-room {
+    padding: 0 22px 18px;
+  }
+}
+
+.reply {
+  padding: 12px 16px 13px;
+  line-height: 1.45;
+  background: rgba(255, 255, 255, 0.62);
+  border-radius: 20px;
+  box-shadow: var(--rim);
+  animation: fade-in 0.5s 0.1s backwards;
+}
+
+.is-sad .reply {
+  background: rgba(150, 172, 204, 0.24);
+}
+
+.reply p {
+  margin: 0;
+}
+
+.reply p + p {
+  margin-top: 8px;
+}
+
+.reply a {
+  font-weight: 700;
+  color: inherit;
+}
+
+.reply-ai {
+  margin: 10px 0 0;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 0.875rem;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+p.reply-ai {
+  text-decoration: none;
+  cursor: default;
+}
+
+.thinking {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 1.45em;
+}
+
+.thinking i {
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  animation: think 1.2s ease-in-out infinite alternate;
+}
+
+.thinking i:nth-child(2) { animation-delay: 0.2s; }
+.thinking i:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes think { from { opacity: 0.2; } to { opacity: 0.75; } }
+@keyframes open-up { from { grid-template-rows: 0fr; } }
+
+@media (hover: hover) {
+  .entry button[data-day]:hover .entry-text {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+}
+
+.entry.is-fresh button[data-day] {
+  animation: arrive 0.55s 0.12s var(--ease-out) backwards;
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+.entries-empty {
+  max-width: 24em;
+  margin: 0;
+  padding: 22px var(--edge);
+  font-size: 1.0625rem;
+}
+
+/* Room for the bar below the last day. */
+.ground {
+  flex: 1;
+  min-height: calc(100px + env(safe-area-inset-bottom));
+}
+
+/* ---- The buttons, floating over the days ---- */
+
+.bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 2;
+  display: flex;
+  gap: 12px;
+  padding: 10px var(--edge) calc(20px + env(safe-area-inset-bottom));
+  pointer-events: none;
+  transition: transform 0.3s var(--ease-out), visibility 0.3s;
+}
+
+/* Blurs the lines passing underneath, so they never show through the buttons. */
+.bar::before {
+  position: absolute;
+  inset: -34px 0 -30px;
+  z-index: -1;
+  content: '';
+  background: linear-gradient(transparent, rgba(255, 255, 255, 0.3));
+  backdrop-filter: blur(10px);
+  mask-image: linear-gradient(transparent, #000 42%);
+}
+
+html:has(dialog[open]:not([data-leaving])) .bar {
+  visibility: hidden;
+  transform: translateY(130%); /* fading it would switch off the blur of its glass */
+}
+
+.bar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 58px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--navy);
+  background: rgba(255, 255, 255, 0.5);
+  border: 0;
+  border-radius: 29px;
+  box-shadow: var(--rim);
+  backdrop-filter: var(--frost);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.bar .bar-days {
+  flex: 0 0 122px;
+}
+
+.bar .bar-days:hover:enabled {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.bar .bar-write {
+  flex: 1;
+  color: #fff;
+  background: var(--red-glass);
+}
+
+.bar .bar-write:hover:enabled {
+  background: var(--red-glass-hover);
+}
+
+.bar button,
+.icon-button,
+.save,
+.day {
+  transition: transform 0.16s, opacity 0.24s;
+}
+
+.bar button:active:enabled,
+.icon-button:active:enabled,
+.save:active:enabled,
+.day:active:enabled {
+  transform: scale(0.96);
+}
+
+.bar svg,
+.icon-button svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.toast {
+  margin: 0;
+  animation: drop-in 0.35s var(--ease-out);
+  position: fixed;
+  top: calc(18px + env(safe-area-inset-top));
+  right: var(--edge);
+  z-index: 3;
+  padding: 9px 20px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.5);
+  border-radius: 22px;
+  box-shadow: var(--rim);
+  backdrop-filter: var(--frost);
+}
+
+.bar button:disabled,
+.icon-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---- Dialogs ---- */
+
+dialog {
+  box-sizing: border-box;
+  padding: 0;
+  color: var(--navy);
+  border: 0;
+}
+
+dialog::backdrop {
+  background: rgba(16, 40, 61, 0.42);
+  animation: fade-in 0.28s;
+}
+
+/* Written once for every way out; 0.24s is also in Dialog.tsx and Toast.tsx. */
+dialog[data-leaving],
+dialog[data-leaving]::backdrop,
+.toast[data-leaving] {
+  animation: fade-out 0.24s ease-in forwards;
+}
+
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes drop-in { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(22px); } }
+@keyframes sheet-in { from { opacity: 0.4; transform: translateY(105%); } }
+@keyframes sheet-out { to { opacity: 0.4; transform: translateY(105%); } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.94); } }
+@keyframes pop-out { to { opacity: 0; transform: scale(0.96); } }
+@keyframes turn-back { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes turn-on { from { opacity: 0; transform: translateX(28px); } }
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.28);
+  border: 0;
+  border-radius: 50%;
+  box-shadow: var(--rim);
+  backdrop-filter: var(--frost);
+  cursor: pointer;
+}
+
+/* Writing happens at the top, clear of the phone's keyboard, under that mood's sky. */
+.write {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  overflow-y: auto;
+  animation: fade-in 0.3s;
+}
+
+/* It covers the whole screen, so there is nothing behind it to blur. */
+.write::backdrop {
+  background: none;
+}
+
+.write .scene {
+  position: fixed;
 }
 
 .journal-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+  position: relative;
+  padding: calc(10px + env(safe-area-inset-top)) var(--edge) 32px;
+  color: var(--ink);
+  text-shadow: 0 0 14px var(--glow);
+  animation: rise-in 0.45s var(--ease-out);
 }
 
-.journal-label {
-  color: var(--text-h);
-  font-weight: 600;
+.journal-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .journal-date {
-  color: var(--text);
-  font-weight: 400;
-}
-
-.journal-date::before {
-  content: '· ';
-}
-
-.journal-day-notice {
   margin: 0;
-  font-size: 0.85rem;
+  font-weight: 600;
 }
 
-.journal-day-notice:not(:empty) {
-  color: var(--text-h);
-  background: var(--accent-bg);
-  border-left: 3px solid var(--accent);
-  border-radius: 4px;
-  padding: 0.4rem 0.6rem;
+.journal-label {
+  display: block;
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
 }
 
 .journal-form textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 58px;
+  margin: 8px 0 10px;
+  padding: 15px 20px;
   font: inherit;
-  color: var(--text-h);
-  background: var(--bg);
-  border: 2px solid var(--border);
-  border-radius: 8px;
-  padding: 0.75rem;
-  resize: vertical;
+  font-size: 1.125rem;
+  line-height: 28px;
+  color: inherit;
+  text-shadow: none;
+  background: var(--field);
+  border: 0;
+  border-radius: 24px;
+  box-shadow: var(--rim);
+  backdrop-filter: var(--frost);
+  resize: none;
+  field-sizing: content;
 }
 
-.journal-form textarea[aria-invalid='true'] {
-  border-color: #c62828;
+/* Clearly an example, not something already written. */
+.journal-form textarea::placeholder {
+  font-size: 1rem;
+  color: inherit;
+  opacity: 0.66;
 }
 
 .journal-count {
-  margin: -0.25rem 0 0;
-  font-size: 0.9rem;
+  margin: -4px 0 8px;
+  text-align: right;
+  font-size: 0.9375rem;
 }
 
 .journal-count.is-low {
-  color: var(--text-h);
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.journal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .journal-mood {
-  border: 2px solid var(--border);
-  border-radius: 8px;
-  padding: 0.5rem 1rem 0.75rem;
-  margin: 0;
+  position: relative;
   display: flex;
-  gap: 1.5rem;
-}
-
-.journal-mood legend {
-  color: var(--text-h);
-  font-weight: 600;
-  padding: 0 0.25rem;
-}
-
-.journal-mood-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  cursor: pointer;
-}
-
-.journal-mood-option input {
-  width: 1.1rem;
-  height: 1.1rem;
-  accent-color: var(--accent);
-}
-
-.journal-form button {
-  align-self: flex-start;
-  font: inherit;
-  font-weight: 600;
-  color: #fff;
-  background: #7a1fd1;
+  flex: 3 1 320px;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 5px;
+  background: var(--field);
   border: 0;
-  border-radius: 8px;
-  padding: 0.6rem 1.5rem;
+  border-radius: 30px;
+  box-shadow: var(--rim);
+  backdrop-filter: var(--frost);
+}
+
+/* The bubble behind the chosen mood glides from one to the next. */
+.journal-mood::before {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  width: calc((100% - 10px) / 4);
+  content: '';
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 25px;
+  box-shadow: inset 0 1px 1px #fff, 0 2px 10px rgba(16, 40, 61, 0.2);
+  opacity: 0;
+  transition: transform 0.38s var(--ease-out), opacity 0.25s;
+}
+
+.journal-mood[data-pick]::before { opacity: 1; }
+.journal-mood[data-pick='1']::before { transform: translateX(100%); }
+.journal-mood[data-pick='2']::before { transform: translateX(200%); }
+.journal-mood[data-pick='3']::before { transform: translateX(300%); }
+
+.mood-option {
+  position: relative;
+  transition: color 0.3s;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 66px;
+  padding: 6px 2px 7px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 20px;
+  text-shadow: none;
+  border-radius: 25px;
   cursor: pointer;
 }
 
-.journal-form button:disabled {
+/* The real radio covers the whole card, invisible, so clicks and keys work natively. */
+.mood-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.mood-option:has(input:checked) {
+  color: #17324a;
+}
+
+.mood-icon {
+  width: 42px;
+  height: 28px;
+}
+
+.save {
+  flex: 1 0 130px;
+  min-height: 56px;
+  padding: 0 28px;
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: none;
+  background: var(--red-glass);
+  border: 0;
+  border-radius: 30px;
+  box-shadow: var(--rim);
+  backdrop-filter: var(--frost);
+  cursor: pointer;
+}
+
+.save:hover:enabled {
+  background: var(--red-glass-hover);
+}
+
+.save:disabled,
+.journal-mood:disabled .mood-option {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.journal-form textarea:focus-visible,
-.journal-form button:focus-visible,
-.journal-mood-option input:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.journal-error:not(:empty) {
-  color: #c62828;
+.journal-message:not(:empty) {
+  animation: drop-in 0.3s var(--ease-out);
+  margin: 10px 0 0;
+  padding: 9px 16px;
   font-weight: 600;
+  color: #17324a;
+  text-shadow: none;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 18px;
 }
 
-@media (prefers-color-scheme: dark) {
-  .journal-error:not(:empty) {
-    color: #ff8a80;
+.journal-message.is-error:not(:empty) {
+  color: #9b1c1c;
+  background: #fff;
+}
+
+/* The calendar rises from the bar on phones and sits in the middle on wide screens. */
+.days {
+  width: calc(100% - 24px);
+  max-width: 440px;
+  margin: auto auto 12px;
+  background: rgba(255, 255, 255, 0.84);
+  border-radius: 34px;
+  box-shadow: var(--rim);
+  backdrop-filter: blur(24px) saturate(1.9);
+  animation: sheet-in 0.38s var(--ease-out);
+}
+
+.days[data-leaving] {
+  animation: sheet-out 0.24s ease-in forwards;
+}
+
+@media (min-width: 600px) {
+  .days {
+    margin: auto;
+    animation: pop-in 0.28s var(--ease-out);
   }
 
-  .journal-form textarea[aria-invalid='true'] {
-    border-color: #ff8a80;
+  .days[data-leaving] {
+    animation-name: pop-out;
   }
 }
 
-.journal-saved:not(:empty) {
-  color: var(--text-h);
+.days-body {
+  padding: 20px;
+}
+
+.days .icon-button {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.days-top {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.days-top h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  margin-top: 14px;
+}
+
+.month[data-turned='back'] { animation: turn-back 0.3s var(--ease-out); }
+.month[data-turned='on'] { animation: turn-on 0.3s var(--ease-out); }
+
+.weekday {
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.day {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--entry-ink);
+  background: linear-gradient(var(--tint), color-mix(in srgb, var(--tint) 45%, transparent)), var(--sky) 100% 50% / cover, var(--tint);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.day.is-empty {
+  font-weight: 500;
+  color: var(--navy);
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.day:disabled {
+  background: none;
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.day[aria-current] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.day-gap {
+  aspect-ratio: 1;
+}
+
+.days-hint {
+  margin: 14px 0 0;
+  font-size: 0.9375rem;
+}
+
+/* ---- Focus, motion, helpers ---- */
+
+button:focus-visible,
+.mood-option:has(input:focus-visible) {
+  outline: 3px solid #17324a;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.entry button[data-day]:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -6px;
+  box-shadow: none;
+}
+
+.journal-form textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, currentColor 70%, transparent);
+  outline-offset: 1px;
+}
+
+/* For people who ask their device for less see-through interfaces. */
+@media (prefers-reduced-transparency: reduce) {
+  .hero,
+  .write {
+    --field: #fff;
+  }
+
+  .write[data-mood='sad'] {
+    --field: #2c3647;
+  }
+
+  .bar .bar-days,
+  .toast,
+  .days,
+  .days .icon-button {
+    background: #fff;
+  }
+
+  .bar .bar-write,
+  .save {
+    background: var(--accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .scene-birds {
+    display: none;
+  }
 }
 
 .visually-hidden {
@@ -152,67 +1054,4 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
-}
-
-.journal-separator {
-  border: 0;
-  border-top: 1px solid var(--border);
-  margin: 2rem 0 1.5rem;
-}
-
-.week-strip {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 0.4rem;
-}
-
-.week-day {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.15rem;
-  min-height: 4.5rem;
-  padding: 0.4rem 0.2rem;
-  font: inherit;
-  color: var(--text-h);
-  background: var(--bg);
-  border: 2px solid var(--border);
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.week-day-name {
-  font-size: 0.75rem;
-  color: var(--text);
-}
-
-.week-day-num {
-  font-weight: 600;
-}
-
-.week-day-icon {
-  min-height: 1.3em;
-}
-
-.week-day[aria-current='date'] {
-  border-color: var(--accent-border);
-}
-
-.week-day[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-bg);
-}
-
-.week-day:disabled {
-  cursor: not-allowed;
-}
-
-.week-day.is-future {
-  opacity: 0.45;
-  border-style: dashed;
-}
-
-.week-day:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
 }

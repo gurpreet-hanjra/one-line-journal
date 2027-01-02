@@ -1,3 +1,4 @@
+import { isMood } from './journal'
 import type { Journal, JournalEntry } from './journal'
 
 /**
@@ -23,7 +24,7 @@ function isJournalEntry(value: unknown, day: string): value is JournalEntry {
         typeof e.createdAt === 'string' &&
         typeof e.updatedAt === 'string' &&
         e.day === day &&
-        (e.mood === 'happy' || e.mood === 'sad')
+        isMood(e.mood)
     )
 }
 
